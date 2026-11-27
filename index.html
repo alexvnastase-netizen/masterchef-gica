@@ -6,13 +6,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#36553a">
 <title>Masterchef Gică</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#faf7f0;color:#25372a;font:16px Arial,sans-serif}
-button,input{font:inherit}
+button,input,select,textarea{font:inherit}
 button{cursor:pointer;border:0;border-radius:12px;padding:12px 16px;font-weight:600;background:#36553a;color:white}
 button:disabled{opacity:.5;cursor:default}
 .secondary{background:#e7eddf;color:#36553a}
+.outline{background:white;color:#36553a;border:1px solid #36553a}
+.full{width:100%}
 header{background:white;border-bottom:1px solid #e5e7df;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{display:flex;align-items:center;gap:12px}
 .logo{background:#e7eddf;border-radius:16px;padding:12px;font-size:28px}
@@ -46,7 +49,9 @@ nav button.active{background:#e7eddf;color:#36553a}
 .login label{font-size:14px;font-weight:bold}
 .hidden{display:none!important}
 .message{padding:12px;border-radius:10px;background:#fff0df;color:#86451d;margin:12px 0;white-space:pre-wrap}
+.success{background:#e7eddf;color:#36553a}
 .shopping-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #e5e7df}
+.shopping-row:last-child{border-bottom:0}
 .shopping-row input{width:22px;height:22px;accent-color:#36553a}
 .shopping-row label{flex:1;cursor:pointer}
 .done{text-decoration:line-through;opacity:.55}
@@ -60,6 +65,26 @@ nav button.active{background:#e7eddf;color:#36553a}
 .instructions{white-space:pre-wrap;line-height:1.7}
 .back{margin-bottom:16px}
 .meta{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.actions button{flex:1}
+.reason{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #e5e7df;border-radius:12px;margin:8px 0;cursor:pointer}
+.reason input{accent-color:#36553a;width:18px;height:18px}
+.reason.selected{border-color:#36553a;background:#f0f5eb}
+.alternative{border:1px solid #e5e7df;border-radius:16px;padding:16px;margin:12px 0;background:white}
+.alternative.selected{border:2px solid #36553a;background:#f0f5eb}
+.alternative h3{font-size:18px}
+.alternative p{margin:7px 0}
+.alternative button{font-size:14px}
+.notice{background:#f3eee2;border-radius:12px;padding:14px;font-size:14px;line-height:1.5;margin:12px 0}
+.warning{color:#996020}
+.green{color:#36553a}
+.surplus{background:#f0f5eb}
+.pref-row{padding:12px 0;border-bottom:1px solid #e5e7df}
+.pref-row:last-child{border-bottom:0}
+.pref-row p{margin:5px 0}
+details{margin:12px 0}
+summary{cursor:pointer;font-weight:bold;color:#36553a}
+details .instructions{margin-top:12px}
 @media(min-width:700px){
 .grid{grid-template-columns:repeat(4,1fr)}
 .hero{padding:36px}
@@ -72,6 +97,7 @@ h1{font-size:19px}
 }
 </style>
 </head>
+
 <body>
 
 <header>
@@ -86,25 +112,32 @@ h1{font-size:19px}
 </header>
 
 <main>
+
 <div id="loading" class="empty">Se încarcă aplicația...</div>
 
 <section id="login" class="card login hidden">
 <h2>Bine ai venit!</h2>
 <p class="muted">Autentifică-te pentru a vedea meniul familiei.</p>
+
 <form id="loginForm">
 <label for="email">E-mail</label>
 <input id="email" type="email" autocomplete="email" required>
+
 <label for="password">Parolă</label>
 <input id="password" type="password" autocomplete="current-password" required>
+
 <button id="loginButton">Conectează-te</button>
 </form>
+
 <div id="loginError" class="message hidden"></div>
 </section>
 
 <section id="app" class="hidden">
 <div id="appError" class="message hidden" role="alert"></div>
+<div id="appSuccess" class="message success hidden" role="status"></div>
 <div id="content"></div>
 </section>
+
 </main>
 
 <nav id="navigation" class="hidden">
@@ -115,6 +148,7 @@ h1{font-size:19px}
 </nav>
 
 <script type="module">
+
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
 const db=createClient(
@@ -123,6 +157,7 @@ const db=createClient(
 );
 
 const $=id=>document.getElementById(id);
+
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({
 '&':'&amp;',
 '<':'&lt;',
@@ -131,27 +166,45 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({
 "'":'&#39;'
 }[c]));
 
-let user=null,
-menus=[],
-selected=0,
-meals=[],
-shopping=[],
-recipes=[],
-page='home',
-previous='home',
-mealId=null,
-version=0,
-loading=false;
+let user=null;
+let menus=[];
+let selected=0;
+let meals=[];
+let shopping=[];
+let recipes=[];
+let alternatives=[];
+let preferences=[];
+let feedback=[];
+let page='home';
+let previous='home';
+let mealId=null;
+let alternativeId=null;
+let reason='temporary';
+let version=0;
+let loading=false;
+let saving=false;
 
 const pending=new Set();
 
+const reasons=[
+['temporary','Nu avem poftă acum','Alegere temporară'],
+['ingredients','Nu avem ingredientele','Nu afectează preferințele permanente'],
+['time','Vrem ceva mai rapid','Motiv legat de timpul disponibil'],
+['dislike','Nu ne place preparatul','Va fi memorat ca preferință negativă']
+];
+
 function show(id,v){
-$(id).classList.toggle('hidden',!v)
+$(id).classList.toggle('hidden',!v);
 }
 
-function error(id,msg){
+function message(id,msg){
 $(id).textContent=msg||'';
-show(id,!!msg)
+show(id,!!msg);
+}
+
+function clearMessages(){
+message('appError','');
+message('appSuccess','');
 }
 
 function today(){
@@ -161,77 +214,274 @@ year:'numeric',
 month:'2-digit',
 day:'2-digit'
 }).formatToParts(new Date());
+
 const get=k=>p.find(x=>x.type===k).value;
-return `${get('year')}-${get('month')}-${get('day')}`
+
+return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 function dateLabel(v){
+if(!v)return '';
 return new Date(v+'T12:00:00').toLocaleDateString('ro-RO',{
-day:'numeric',month:'long'
-})
+day:'numeric',
+month:'long'
+});
 }
 
 function dayLabel(v){
 return new Date(v+'T12:00:00').toLocaleDateString('ro-RO',{
 weekday:'short'
-}).toUpperCase()
+}).toUpperCase();
 }
 
 function weekEnd(v){
 const d=new Date(v+'T12:00:00');
 d.setDate(d.getDate()+4);
-return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+
+return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function numberLabel(v){
+return new Intl.NumberFormat('ro-RO',{
+maximumFractionDigits:2
+}).format(Number(v));
+}
+
+function quantityLabel(q,u){
+if(q==null)return 'După necesar';
+
+const n=Number(q);
+
+if(u==='g'&&n>=1000)
+return numberLabel(n/1000)+' kg';
+
+if(u==='ml'&&n>=1000)
+return numberLabel(n/1000)+' l';
+
+return numberLabel(n)+(u?' '+u:'');
+}
+
+function ingredientText(i){
+
+if(typeof i==='string')return i;
+
+return [
+i?.quantity==null?'':numberLabel(i.quantity),
+i?.unit,
+i?.name??i?.product_name
+].filter(x=>x!=null&&x!=='').join(' ');
+
+}
+
+function currentMeal(){
+return meals.find(x=>x.id===mealId);
+}
+
+function recipeById(id){
+return recipes.find(x=>x.id===id);
+}
+
+function mealAlternatives(id){
+return alternatives
+.filter(a=>a.menu_item_id===id)
+.sort((a,b)=>a.position-b.position);
+}
+
+function canReplace(m){
+const w=menus[selected];
+
+return !!(
+m&&m.recipe_id&&w&&
+['draft','approved'].includes(w.status)&&
+['planned','approved'].includes(m.status)&&
+mealAlternatives(m.id).length
+);
 }
 
 function controls(){
+
 const m=menus[selected];
+
 return `
 <div class="week-nav">
-<button class="secondary" data-week="-1" ${selected===0?'disabled':''}>‹</button>
-<strong>${m?esc(dateLabel(m.week_start)+' – '+dateLabel(weekEnd(m.week_start))):'Niciun meniu'}</strong>
-<button class="secondary" data-week="1" ${selected>=menus.length-1?'disabled':''}>›</button>
-</div>`
+<button class="secondary" data-week="-1"
+${selected===0||saving?'disabled':''}>‹</button>
+
+<strong>
+${m?esc(dateLabel(m.week_start)+' – '+dateLabel(weekEnd(m.week_start))):'Niciun meniu'}
+</strong>
+
+<button class="secondary" data-week="1"
+${selected>=menus.length-1||saving?'disabled':''}>›</button>
+</div>`;
+
 }
 
 function mealList(){
+
 return meals.length?meals.map(m=>`
+
 <button class="meal" data-meal="${esc(m.id)}">
+
 <span class="day">
 ${esc(dayLabel(m.meal_date))}<br>
 ${esc(m.meal_date.slice(8))}
 </span>
+
 <span class="meal-info">
 <strong>${esc(m.dish_name)}</strong>
 <span>${esc(m.side_dish)}</span><br>
-<small>${m.cooking_time?esc(m.cooking_time)+' min · ':''}${esc(m.cooking_method)}</small>
+<small>
+${m.cooking_time?esc(m.cooking_time)+' min · ':''}
+${esc(m.cooking_method)}
+</small>
 </span>
-<span class="tag">${m.cooked_by==='bunica'?'👵 Bunica':'🏠 Familie'}</span>
+
+<span class="tag">
+${m.cooked_by==='bunica'?'👵 Bunica':'🏠 Familie'}
+</span>
+
 <span aria-hidden="true">›</span>
 </button>
-`).join(''):'<div class="empty">Nu există preparate salvate.</div>'
+
+`).join(''):'<div class="empty">Nu există preparate salvate.</div>';
+
 }
 
-function ingredientText(i){
-return typeof i==='string'?i:[
-i?.quantity,
-i?.unit,
-i?.name??i?.product_name
-].filter(x=>x!=null).join(' ')
+function recipeDetails(r,m){
+
+const ingredients=
+Array.isArray(r?.ingredients)&&r.ingredients.length
+?r.ingredients
+:(Array.isArray(m?.ingredients)?m.ingredients:[]);
+
+return `
+
+<div class="card">
+<h2>Detalii</h2>
+
+<div class="meta">
+<span class="tag">👥 ${esc(r?.servings??3)} porții</span>
+<span class="tag">⏱ ${esc(r?.cooking_time??m?.cooking_time??'—')} min orientativ</span>
+<span class="tag">${m?.cooked_by==='bunica'?'👵 Bunica':'🏠 Familie'}</span>
+</div>
+
+<p>${esc([r?.appliance,r?.cooking_method].filter(Boolean).join(' · ')||m?.cooking_method)}</p>
+
+</div>
+
+<div class="card">
+<h2>Ingrediente</h2>
+
+${ingredients.length?`
+<ul class="ingredients">
+${ingredients.map(i=>`<li>${esc(ingredientText(i))}</li>`).join('')}
+</ul>
+`:'<p class="muted">Ingredientele nu au fost încă salvate.</p>'}
+
+</div>
+
+<div class="card">
+<h2>Mod de preparare</h2>
+<div class="instructions">
+${esc(r?.instructions||'Rețeta detaliată nu este încă disponibilă.')}
+</div>
+</div>`;
+
+}
+
+function acquired(s){
+
+if(s.acquired_quantity!=null)
+return Number(s.acquired_quantity);
+
+if(s.purchased||s.already_available)
+return Number(s.quantity??0);
+
+return 0;
+
+}
+
+function remaining(s){
+
+if(s.quantity==null)return null;
+
+return Math.max(0,Number(s.quantity)-acquired(s));
+
+}
+
+function shoppingRow(s){
+
+const done=s.purchased||s.already_available;
+const have=acquired(s);
+const left=remaining(s);
+
+return `
+
+<div class="shopping-row">
+
+<input type="checkbox"
+id="s-${esc(s.id)}"
+data-shopping="${esc(s.id)}"
+${done?'checked':''}
+${s.already_available||pending.has(s.id)||saving?'disabled':''}>
+
+<label for="s-${esc(s.id)}">
+
+<strong class="${done?'done':''}">
+${esc(s.product_name)}
+</strong><br>
+
+<small>
+Necesar: ${esc(quantityLabel(s.quantity,s.unit))}
+${s.for_grandmother?' · Pentru bunica':''}
+</small>
+
+${have>0?`
+<br><small class="green">
+Disponibil: ${esc(quantityLabel(have,s.unit))}
+</small>
+`:''}
+
+${!done&&have>0&&left>0?`
+<br><small class="warning">
+Mai trebuie: ${esc(quantityLabel(left,s.unit))}
+</small>
+`:''}
+
+${s.already_available?`
+<br><small class="green">Avem deja în casă</small>
+`:''}
+
+${s.acquired_unknown?`
+<br><small class="green">
+Disponibil, cantitate neprecizată
+</small>
+`:''}
+
+</label>
+
+</div>`;
+
 }
 
 function render(){
+
 if(!user)return;
 
+const navPage=['recipe','replace'].includes(page)
+?previous
+:page==='preferences'?'profile':page;
+
 document.querySelectorAll('nav button').forEach(b=>
-b.classList.toggle('active',
-b.dataset.page===(page==='recipe'?previous:page))
+b.classList.toggle('active',b.dataset.page===navPage)
 );
 
 const c=$('content');
 
 if(loading){
 c.innerHTML='<div class="empty">Se încarcă datele...</div>';
-return
+return;
 }
 
 if(page==='home'){
@@ -241,16 +491,23 @@ const next=meals.find(m=>m.meal_date>=today());
 const f=current||next;
 
 c.innerHTML=`
+
 <div class="hero">
 <div class="eyebrow">
 ${current?'CINA DE ASTĂZI':next?'URMĂTOAREA CINĂ':'MASTERCHEF GICĂ'}
 </div>
+
 <h2>${f?esc(f.dish_name):'Poftă bună!'}</h2>
+
 <p>${f?esc(f.side_dish):'Consultă meniul săptămânii.'}</p>
+
 ${f?`
 <p>📅 ${esc(dateLabel(f.meal_date))}</p>
-<button class="recipe-link" data-meal="${esc(f.id)}">Vezi rețeta ›</button>
+<button class="recipe-link" data-meal="${esc(f.id)}">
+Vezi rețeta ›
+</button>
 `:''}
+
 </div>
 
 <h2>Meniul săptămânii</h2>
@@ -258,43 +515,47 @@ ${controls()}
 ${mealList()}
 
 <div class="grid">
+
 <button class="tile" data-page="shopping">
 <span>🛒</span>Cumpărături
 </button>
+
 <button class="tile" data-page="inventory">
 <span>🧊</span>Inventar
 </button>
+
 <button class="tile" data-page="preferences">
 <span>❤️</span>Preferințe
 </button>
+
 <button class="tile" data-page="menu">
 <span>📖</span>Istoric meniuri
 </button>
-</div>`
+
+</div>`;
+
 }
 
 else if(page==='menu'){
+
 c.innerHTML=`
 <h2>Meniul săptămânii</h2>
 ${controls()}
-${mealList()}`
+${mealList()}`;
+
 }
 
 else if(page==='recipe'){
 
-const m=meals.find(x=>x.id===mealId);
-const r=recipes.find(x=>x.id===m?.recipe_id);
+const m=currentMeal();
 
 if(!m){
 page=previous;
 render();
-return
+return;
 }
 
-const ingredients=
-Array.isArray(r?.ingredients)&&r.ingredients.length
-?r.ingredients
-:(Array.isArray(m.ingredients)?m.ingredients:[]);
+const r=recipeById(m.recipe_id);
 
 c.innerHTML=`
 
@@ -303,68 +564,221 @@ c.innerHTML=`
 </button>
 
 <div class="hero">
+
 <div class="eyebrow">
 REȚETA ZILEI · ${esc(dateLabel(m.meal_date))}
 </div>
+
 <h2>${esc(m.dish_name)}</h2>
 <p>${esc(m.side_dish)}</p>
+
+</div>
+
+${canReplace(m)?`
+
+<div class="card">
+<h2>Vrei să mănânci altceva?</h2>
+<p class="muted">
+Ai ${mealAlternatives(m.id).length} alternative disponibile.
+Lista de cumpărături se va actualiza automat.
+</p>
+
+<button class="full" data-replace="1">
+🔄 Schimbă preparatul
+</button>
+</div>
+
+`:''}
+
+${recipeDetails(r,m)}`;
+
+}
+
+else if(page==='replace'){
+
+const m=currentMeal();
+
+if(!m){
+page=previous;
+render();
+return;
+}
+
+const options=mealAlternatives(m.id);
+
+const chosen=options.find(a=>a.recipe_id===alternativeId);
+const chosenRecipe=recipeById(chosen?.recipe_id);
+
+c.innerHTML=`
+
+<button class="secondary back" data-recipe-back="1"
+${saving?'disabled':''}>
+‹ Înapoi la rețetă
+</button>
+
+<div class="card">
+<div class="eyebrow muted">PREPARATUL ACTUAL</div>
+<h2 style="margin-top:12px">${esc(m.dish_name)}</h2>
+<p>${esc(m.side_dish)}</p>
+<small>
+${esc(dateLabel(m.meal_date))}
+· ${m.cooked_by==='bunica'?'Bunica':'Familie'}
+</small>
 </div>
 
 <div class="card">
-<h2>Detalii</h2>
+
+<h2>De ce vrei să schimbi preparatul?</h2>
+
+${reasons.map(([value,label,description])=>`
+
+<label class="reason ${reason===value?'selected':''}">
+
+<input type="radio"
+name="reason"
+value="${value}"
+${reason===value?'checked':''}
+${saving?'disabled':''}>
+
+<span>
+<strong>${esc(label)}</strong><br>
+<small>${esc(description)}</small>
+</span>
+
+</label>
+
+`).join('')}
+
+${reason==='dislike'?`
+
+<div class="notice warning">
+Preparatul actual va fi salvat ca preferință negativă
+pentru viitoarele meniuri ale familiei.
+</div>
+
+`:''}
+
+</div>
+
+<h2>Alege o alternativă</h2>
+
+${options.length?options.map(a=>{
+
+const r=recipeById(a.recipe_id);
+
+if(!r)return '';
+
+const active=alternativeId===a.recipe_id;
+
+const disliked=preferences.some(p=>
+p.preference_type==='disliked'&&
+p.item_name.toLowerCase()===r.name.toLowerCase()
+);
+
+return `
+
+<div class="alternative ${active?'selected':''}">
+
+<small>Alternativa ${esc(a.position)}</small>
+
+<h3>${esc(r.name)}</h3>
+
+${a.side_dish?`<p>${esc(a.side_dish)}</p>`:''}
 
 <div class="meta">
-<span class="tag">
-👥 ${esc(r?.servings??3)} porții
-</span>
 
-<span class="tag">
-⏱ ${esc(r?.cooking_time??m.cooking_time??'—')} min orientativ
-</span>
+<span class="tag">⏱ ${esc(r.cooking_time??'—')} min</span>
+<span class="tag">👥 ${esc(r.servings??3)} porții</span>
+<span class="tag">${esc(r.appliance||r.cooking_method)}</span>
 
-<span class="tag">
-${m.cooked_by==='bunica'?'👵 Bunica':'🏠 Familie'}
-</span>
 </div>
 
-<p>
-${esc([r?.appliance,r?.cooking_method].filter(Boolean).join(' · ')||m.cooking_method)}
-</p>
-</div>
+${disliked?`
+<p class="warning">Acest preparat este marcat ca nepreferat.</p>
+`:''}
 
-<div class="card">
-<h2>Ingrediente</h2>
+<details>
 
-${ingredients.length?`
+<summary>Vezi ingredientele și rețeta</summary>
+
 <ul class="ingredients">
-${ingredients.map(i=>`
-<li>${esc(ingredientText(i))}</li>
-`).join('')}
+${(Array.isArray(r.ingredients)?r.ingredients:[]).map(i=>
+`<li>${esc(ingredientText(i))}</li>`
+).join('')}
 </ul>
-`:'<p class="muted">Ingredientele nu au fost încă salvate.</p>'}
-
-</div>
-
-<div class="card">
-<h2>Mod de preparare</h2>
 
 <div class="instructions">
-${esc(r?.instructions||'Rețeta detaliată nu este încă disponibilă.')}
+${esc(r.instructions)}
 </div>
 
-</div>`
+</details>
+
+<button class="${active?'':'outline'} full"
+data-alternative="${esc(a.recipe_id)}"
+${saving?'disabled':''}>
+
+${active?'✓ Alternativă selectată':'Alege acest preparat'}
+
+</button>
+
+</div>`;
+
+}).join(''):'<div class="empty">Nu există alternative pentru această cină.</div>'}
+
+<div class="card">
+
+<h2>Confirmă schimbarea</h2>
+
+${chosenRecipe?`
+
+<p>
+<strong>${esc(m.dish_name)}</strong>
+<br>↓<br>
+<strong class="green">${esc(chosenRecipe.name)}</strong>
+</p>
+
+`:`
+
+<p class="muted">
+Selectează unul dintre preparatele alternative.
+</p>
+
+`}
+
+<div class="notice">
+Meniul, rețeta și lista de cumpărături vor fi actualizate
+împreună. Produsele deja cumpărate vor rămâne în evidență.
+</div>
+
+<button class="full"
+data-confirm-replace="1"
+${!chosenRecipe||saving||!canReplace(m)?'disabled':''}>
+
+${saving?'Se actualizează meniul...':'Confirmă schimbarea'}
+
+</button>
+
+</div>`;
+
 }
 
 else if(page==='shopping'){
 
-const total=shopping.length;
+const active=shopping.filter(s=>s.needed!==false);
 
-const done=shopping.filter(
-s=>s.purchased||s.already_available
+const surplus=shopping.filter(s=>
+s.needed===false||
+(s.quantity!=null&&acquired(s)>Number(s.quantity))
+);
+
+const total=active.length;
+
+const done=active.filter(s=>
+s.purchased||s.already_available
 ).length;
 
 const groups=[...new Set(
-shopping.map(s=>s.category||'Altele')
+active.map(s=>s.category||'Altele')
 )];
 
 c.innerHTML=`
@@ -375,44 +789,68 @@ ${controls()}
 
 <div class="card">
 
-<p>
-<strong>${done} din ${total} produse rezolvate</strong>
-</p>
+<p><strong>${done} din ${total} produse rezolvate</strong></p>
 
 <div class="progress">
 <div style="width:${total?done/total*100:0}%"></div>
 </div>
+
+<p class="muted">
+${total-done} produse mai trebuie rezolvate.
+</p>
 
 </div>
 
 ${groups.map(g=>`
 
 <div class="card">
-
 <h3>${esc(g)}</h3>
 
-${shopping.filter(s=>(s.category||'Altele')===g).map(s=>`
+${active.filter(s=>(s.category||'Altele')===g)
+.map(shoppingRow).join('')}
+
+</div>
+
+`).join('')}
+
+${total?'':'<div class="empty">Lista este momentan goală.</div>'}
+
+${surplus.length?`
+
+<div class="card surplus">
+
+<h2>📦 Produse rămase în surplus</h2>
+
+<p class="muted">
+Produse cumpărate sau disponibile care nu mai sunt
+necesare integral pentru meniul actual.
+</p>
+
+${surplus.map(s=>`
 
 <div class="shopping-row">
 
-<input type="checkbox"
-id="s-${esc(s.id)}"
-data-shopping="${esc(s.id)}"
-${s.purchased||s.already_available?'checked':''}
-${s.already_available||pending.has(s.id)?'disabled':''}>
-
-<label for="s-${esc(s.id)}"
-class="${s.purchased||s.already_available?'done':''}">
-
+<div>
 <strong>${esc(s.product_name)}</strong><br>
 
-<small>
-${esc(s.quantity)} ${esc(s.unit)}
-${s.for_grandmother?' · Pentru bunica':''}
-${s.already_available?' · Avem deja':''}
+<small class="green">
+
+${esc(
+s.needed===false
+?quantityLabel(
+s.acquired_unknown&&acquired(s)===0?null:acquired(s),
+s.unit
+)
+:quantityLabel(
+Math.max(0,acquired(s)-Number(s.quantity)),
+s.unit
+)
+)}
+
+· Disponibil
+
 </small>
-
-</label>
+</div>
 
 </div>
 
@@ -420,9 +858,82 @@ ${s.already_available?' · Avem deja':''}
 
 </div>
 
-`).join('')}
+`:''}`;
 
-${total?'':'<div class="empty">Lista este momentan goală.</div>'}`
+}
+
+else if(page==='preferences'){
+
+const labels={
+favorite:'Favorit',
+liked:'Preferat',
+disliked:'Nu ne place',
+avoid:'De evitat'
+};
+
+c.innerHTML=`
+
+<button class="secondary back" data-page="home">
+‹ Înapoi
+</button>
+
+<h2>❤️ Preferințele familiei</h2>
+
+<div class="card">
+
+<h3>Memoria culinară</h3>
+
+<p class="muted">
+Preferințele permanente sunt salvate separat de
+motivele temporare pentru schimbarea unei cine.
+</p>
+
+${preferences.length?preferences.map(p=>`
+
+<div class="pref-row">
+<strong>${esc(p.item_name)}</strong>
+
+<p>
+<span class="tag">
+${esc(labels[p.preference_type]||p.preference_type)}
+</span>
+</p>
+
+<small>${esc(p.notes)}</small>
+</div>
+
+`).join(''):'<p class="muted">Nu există încă preferințe permanente salvate.</p>'}
+
+</div>
+
+<div class="card">
+
+<h2>Istoricul schimbărilor</h2>
+
+${feedback.length?feedback.map(f=>`
+
+<div class="pref-row">
+
+<strong>${esc(f.dish_name)}</strong>
+
+${f.replacement_dish?`
+<p>→ ${esc(f.replacement_dish)}</p>
+`:''}
+
+<small>${esc(f.reason||f.action)}</small>
+
+${f.created_at?`
+<br><small>
+${esc(new Date(f.created_at).toLocaleDateString('ro-RO'))}
+</small>
+`:''}
+
+</div>
+
+`).join(''):'<p class="muted">Nu ai schimbat încă niciun preparat.</p>'}
+
+</div>`;
+
 }
 
 else if(page==='profile'){
@@ -438,13 +949,31 @@ c.innerHTML=`
 <p>📅 Meniu de luni până vineri</p>
 <p>👵 Două cine pregătite de bunica</p>
 
-<button id="refresh">Actualizează datele</button>
+<div class="actions">
+<button data-page="preferences">
+❤️ Preferințe
+</button>
+
+<button class="secondary" id="refresh">
+Actualizează datele
+</button>
+</div>
 
 </div>
 
 <div class="card">
-<small>Masterchef Gică · Versiunea 2.0</small>
-</div>`
+
+<h3>Masterchef Gică V3</h3>
+
+<p class="muted">
+Rețete, alternative, cumpărături inteligente
+și memorie culinară.
+</p>
+
+<small>Versiunea 3.0</small>
+
+</div>`;
+
 }
 
 else{
@@ -453,14 +982,44 @@ c.innerHTML=`
 
 <div class="card">
 
-<h2>${page==='inventory'?'Inventar':'Preferințe'}</h2>
+<h2>🧊 Inventar</h2>
 
-<p>Această secțiune va fi disponibilă într-o versiune viitoare.</p>
+<p>
+Această secțiune va fi disponibilă într-o versiune viitoare.
+</p>
 
 <button data-page="home">Înapoi acasă</button>
 
-</div>`
+</div>`;
+
 }
+
+}
+
+async function loadMemory(uid){
+
+const [p,f]=await Promise.all([
+
+db.from('preferences')
+.select('*')
+.eq('user_id',uid)
+.order('created_at',{ascending:false}),
+
+db.from('feedback')
+.select('*')
+.eq('user_id',uid)
+.order('created_at',{ascending:false})
+.limit(50)
+
+]);
+
+if(p.error||f.error)throw p.error||f.error;
+
+return {
+preferences:p.data||[],
+feedback:f.data||[]
+};
+
 }
 
 async function loadWeek(){
@@ -472,6 +1031,7 @@ const uid=user?.id;
 meals=[];
 shopping=[];
 recipes=[];
+alternatives=[];
 loading=true;
 
 render();
@@ -503,9 +1063,30 @@ if(a.error||b.error)throw a.error||b.error;
 meals=a.data||[];
 shopping=b.data||[];
 
-const ids=[...new Set(
-meals.map(x=>x.recipe_id).filter(Boolean)
-)];
+const mealIds=meals.map(x=>x.id);
+
+if(mealIds.length){
+
+const alt=await db.from('menu_alternatives')
+.select('*')
+.eq('user_id',uid)
+.in('menu_item_id',mealIds)
+.order('position');
+
+if(v!==version)return;
+
+if(alt.error)throw alt.error;
+
+alternatives=alt.data||[];
+
+}
+
+const ids=[...new Set([
+
+...meals.map(x=>x.recipe_id),
+...alternatives.map(x=>x.recipe_id)
+
+].filter(Boolean))];
 
 if(ids.length){
 
@@ -522,20 +1103,23 @@ recipes=r.data||[];
 
 }
 
-error('appError','');
+message('appError','');
 
 }catch(e){
 
-if(v===version)error('appError',e.message)
+if(v===version){
+message('appError',e.message||'Datele nu au putut fi încărcate.');
+}
 
 }finally{
 
 if(v===version){
 loading=false;
-render()
+render();
 }
 
 }
+
 }
 
 async function loadData(){
@@ -550,16 +1134,25 @@ render();
 
 try{
 
-const r=await db.from('weekly_menus')
+const [r,memory]=await Promise.all([
+
+db.from('weekly_menus')
 .select('*')
 .eq('user_id',uid)
-.order('week_start');
+.order('week_start'),
+
+loadMemory(uid)
+
+]);
 
 if(v!==version)return;
 
 if(r.error)throw r.error;
 
 menus=r.data||[];
+
+preferences=memory.preferences;
+feedback=memory.feedback;
 
 const now=today();
 
@@ -571,17 +1164,124 @@ if(i<0)i=menus.findIndex(m=>m.week_start>=now);
 
 selected=i>=0?i:Math.max(0,menus.length-1);
 
-await loadWeek()
+await loadWeek();
 
 }catch(e){
 
 if(v===version){
 loading=false;
-error('appError',e.message);
-render()
+message('appError',e.message);
+render();
 }
 
 }
+
+}
+
+async function replaceMeal(){
+
+if(saving||pending.size||!user)return;
+
+const m=currentMeal();
+
+const a=mealAlternatives(m?.id)
+.find(x=>x.recipe_id===alternativeId);
+
+const r=recipeById(a?.recipe_id);
+
+if(!m||!a||!r||!canReplace(m))return;
+
+const uid=user.id;
+const oldDish=m.dish_name;
+const newDish=r.name;
+
+const accepted=window.confirm(
+'Înlocuiești '+oldDish+' cu '+newDish+'?\n\n'+
+'Lista de cumpărături va fi recalculată automat.'
+);
+
+if(!accepted)return;
+
+saving=true;
+clearMessages();
+render();
+
+let committed=false;
+
+try{
+
+const result=await db.rpc('replace_meal',{
+
+p_meal:m.id,
+p_expected_recipe:m.recipe_id,
+p_new_recipe:a.recipe_id,
+p_reason:reason
+
+});
+
+if(result.error)throw result.error;
+
+committed=true;
+
+if(user?.id!==uid)return;
+
+alternativeId=null;
+reason='temporary';
+page='recipe';
+
+await loadWeek();
+
+if(user?.id!==uid)return;
+
+const memory=await loadMemory(uid);
+
+if(user?.id!==uid)return;
+
+preferences=memory.preferences;
+feedback=memory.feedback;
+
+message(
+'appSuccess',
+'Preparatul a fost schimbat: '+newDish+
+'. Lista de cumpărături și feedbackul au fost actualizate.'
+);
+
+}catch(e){
+
+if(user?.id===uid){
+
+if(committed){
+
+page='recipe';
+
+message(
+'appError',
+'Schimbarea a fost salvată, dar reîncărcarea datelor a întâmpinat o problemă. Actualizează pagina.'
+);
+
+}else{
+
+message(
+'appError',
+'Schimbarea nu a putut fi confirmată: '+e.message+
+'. Actualizează pagina înainte de a încerca din nou.'
+);
+
+}
+
+}
+
+}finally{
+
+saving=false;
+
+if(user?.id===uid){
+render();
+window.scrollTo(0,0);
+}
+
+}
+
 }
 
 async function setSession(session){
@@ -598,29 +1298,45 @@ show('logout',!!user);
 
 if(user){
 
-if(old!==user.id)await loadData()
+if(old!==user.id){
+
+clearMessages();
+page='home';
+
+await loadData();
+
+}
 
 }else{
 
 version++;
 loading=false;
+saving=false;
 menus=[];
 meals=[];
 shopping=[];
 recipes=[];
+alternatives=[];
+preferences=[];
+feedback=[];
 pending.clear();
 page='home';
+previous='home';
+mealId=null;
+alternativeId=null;
+reason='temporary';
 
-$('content').replaceChildren()
+$('content').replaceChildren();
 
 }
+
 }
 
 $('loginForm').addEventListener('submit',async e=>{
 
 e.preventDefault();
 
-error('loginError','');
+message('loginError','');
 
 $('loginButton').disabled=true;
 
@@ -637,29 +1353,37 @@ if(err)throw err;
 
 $('password').value='';
 
-await setSession(data.session)
+await setSession(data.session);
 
 }catch(e){
 
-error('loginError','Autentificarea a eșuat: '+e.message)
+message(
+'loginError',
+'Autentificarea a eșuat: '+e.message
+);
 
 }finally{
 
-$('loginButton').disabled=false
+$('loginButton').disabled=false;
 
 }
+
 });
 
 $('logout').addEventListener('click',async()=>{
 
+if(saving||pending.size)return;
+
 const {error:err}=await db.auth.signOut();
 
 if(err){
-error('appError',err.message);
-return
+
+message('appError',err.message);
+return;
+
 }
 
-await setSession(null)
+await setSession(null);
 
 });
 
@@ -667,19 +1391,23 @@ document.addEventListener('click',async e=>{
 
 const b=e.target.closest('button');
 
-if(!b||!user)return;
+if(!b||!user||saving||pending.size)return;
 
 if(b.dataset.page){
+
+clearMessages();
 
 page=b.dataset.page;
 
 render();
 
-window.scrollTo(0,0)
+window.scrollTo(0,0);
 
 }
 
 else if(b.dataset.meal){
+
+clearMessages();
 
 previous=page;
 mealId=b.dataset.meal;
@@ -687,15 +1415,61 @@ page='recipe';
 
 render();
 
-window.scrollTo(0,0)
+window.scrollTo(0,0);
 
 }
 
 else if(b.dataset.back){
 
+clearMessages();
+
 page=previous;
 
-render()
+render();
+
+window.scrollTo(0,0);
+
+}
+
+else if(b.dataset.recipeBack){
+
+clearMessages();
+
+page='recipe';
+
+render();
+
+window.scrollTo(0,0);
+
+}
+
+else if(b.dataset.replace){
+
+if(!canReplace(currentMeal()))return;
+
+clearMessages();
+
+alternativeId=null;
+reason='temporary';
+page='replace';
+
+render();
+
+window.scrollTo(0,0);
+
+}
+
+else if(b.dataset.alternative){
+
+alternativeId=b.dataset.alternative;
+
+render();
+
+}
+
+else if(b.dataset.confirmReplace){
+
+await replaceMeal();
 
 }
 
@@ -705,15 +1479,23 @@ const n=selected+Number(b.dataset.week);
 
 if(n>=0&&n<menus.length){
 
+clearMessages();
+
 selected=n;
 
-await loadWeek()
+await loadWeek();
 
 }
 
 }
 
-else if(b.id==='refresh')await loadData()
+else if(b.id==='refresh'){
+
+clearMessages();
+
+await loadData();
+
+}
 
 });
 
@@ -721,13 +1503,33 @@ document.addEventListener('change',async e=>{
 
 const input=e.target;
 
-if(!input.dataset.shopping||!user)return;
+if(!user||saving)return;
+
+if(input.name==='reason'){
+
+if(reasons.some(x=>x[0]===input.value)){
+
+reason=input.value;
+render();
+
+}
+
+return;
+
+}
+
+if(!input.dataset.shopping)return;
 
 const item=shopping.find(
 s=>s.id===input.dataset.shopping
 );
 
-if(!item||item.already_available||pending.has(item.id))return;
+if(
+!item||
+item.already_available||
+item.needed===false||
+pending.has(item.id)
+)return;
 
 const uid=user.id;
 const value=input.checked;
@@ -738,40 +1540,52 @@ input.disabled=true;
 
 try{
 
-const {data,error:err}=await db.from('shopping_list')
-
-.update({purchased:value})
-
-.eq('id',item.id)
-
-.eq('user_id',uid)
-
-.select('id,purchased')
-
-.single();
+const {data,error:err}=await db.rpc(
+'set_shopping_purchased',
+{
+p_item:item.id,
+p_purchased:value
+}
+);
 
 if(err)throw err;
 
-const current=shopping.find(s=>s.id===data.id);
+if(user?.id===uid){
 
-if(current&&user?.id===uid)
-current.purchased=data.purchased;
+const index=shopping.findIndex(s=>s.id===item.id);
 
-if(user?.id===uid)
-error('appError','')
+if(index>=0&&data){
+
+shopping[index]={
+...shopping[index],
+...data
+};
+
+}
+
+message('appError','');
+
+}
 
 }catch(e){
 
-if(user?.id===uid)
-error('appError','Modificarea nu a fost salvată: '+e.message)
+if(user?.id===uid){
+
+message(
+'appError',
+'Modificarea nu a putut fi confirmată: '+e.message
+);
+
+}
 
 }finally{
 
 pending.delete(item.id);
 
-if(user?.id===uid)render()
+if(user?.id===uid)render();
 
 }
+
 });
 
 try{
@@ -780,21 +1594,24 @@ const {data,error:err}=await db.auth.getSession();
 
 if(err)throw err;
 
-await setSession(data.session)
+await setSession(data.session);
 
 }catch(e){
 
 show('loading',false);
 show('login',true);
-error('loginError',e.message)
+
+message('loginError',e.message);
 
 }
 
 db.auth.onAuthStateChange((event,session)=>{
 
-if(['SIGNED_OUT','SIGNED_IN','TOKEN_REFRESHED'].includes(event))
+if(['SIGNED_OUT','SIGNED_IN','TOKEN_REFRESHED'].includes(event)){
 
-setTimeout(()=>setSession(session),0)
+setTimeout(()=>setSession(session),0);
+
+}
 
 });
 
