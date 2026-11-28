@@ -10,21 +10,35 @@ permissions:
 jobs:
   test-relevance:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
 
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
+      - name: Install dependencies
+        run: |
+          python -m pip install requests==2.32.5 Pillow==12.1.1
+
       - name: Check Python syntax
         run: |
           python -m py_compile scripts/food_relevance.py
           python -m py_compile scripts/food_images.py
+          python -m py_compile scripts/food_library.py
+          python -m py_compile scripts/sync_own_images.py
 
       - name: Test strict food relevance
         run: python scripts/food_relevance.py
+
+      - name: Test image engine integration
+        run: python scripts/food_images.py --self-test
+
+      - name: Check library imports
+        run: |
+          cd scripts
+          python -c "import food_library; import sync_own_images; print('[OK] Library imports successful')"
