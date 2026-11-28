@@ -128,7 +128,7 @@ jobs:
               response = requests.get(
                   f"{url}/rest/v1/{table}",
                   headers=headers,
-                  params={"select": "id", "limit": "1"},
+                  params={"select": "user_id", "limit": "1"},
                   timeout=30
               )
 
