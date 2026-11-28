@@ -6,7 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#36553a">
 <title>Masterchef Gică</title>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#faf7f0;color:#25372a;font:16px Arial,sans-serif}
@@ -26,12 +25,13 @@ p{line-height:1.5}
 small,.muted{color:#737b70}
 main{max-width:850px;margin:auto;padding:20px 16px 110px}
 .card{background:white;border:1px solid #e5e7df;border-radius:20px;padding:20px;margin-bottom:16px}
-.hero{background:#36553a;color:white;border-radius:24px;padding:26px;margin-bottom:24px}
+.hero{background:#36553a;color:white;border-radius:24px;overflow:hidden;margin-bottom:24px}
+.hero-body{padding:26px}
 .hero h2{font-size:30px;margin:14px 0 8px}
 .hero p{margin:6px 0}
 .eyebrow{font-size:12px;letter-spacing:1.8px;font-weight:bold}
-.meal{display:flex;align-items:center;gap:14px;background:white;color:#25372a;border:1px solid #e5e7df;border-radius:16px;padding:15px;margin-bottom:10px;width:100%;text-align:left;font-weight:normal}
-.day{background:#e7eddf;color:#36553a;border-radius:12px;min-width:55px;text-align:center;padding:12px 5px;font-size:12px;font-weight:bold}
+.meal{display:flex;align-items:center;gap:14px;background:white;color:#25372a;border:1px solid #e5e7df;border-radius:16px;padding:12px;margin-bottom:10px;width:100%;text-align:left;font-weight:normal}
+.day{background:#e7eddf;color:#36553a;border-radius:12px;min-width:50px;text-align:center;padding:12px 5px;font-size:12px;font-weight:bold}
 .meal-info{flex:1;min-width:0}
 .meal-info strong{display:block;margin-bottom:5px}
 .meal-info p{margin:3px 0;font-size:14px}
@@ -85,15 +85,94 @@ nav button.active{background:#e7eddf;color:#36553a}
 details{margin:12px 0}
 summary{cursor:pointer;font-weight:bold;color:#36553a}
 details .instructions{margin-top:12px}
+
+/* V4 - VISUAL FOOD */
+
+.food-frame{
+position:relative;
+display:block;
+overflow:hidden;
+background:#e7eddf;
+flex-shrink:0;
+}
+
+.food-frame img{
+position:absolute;
+inset:0;
+width:100%;
+height:100%;
+object-fit:cover;
+display:block;
+}
+
+.food-fallback{
+position:absolute;
+inset:0;
+display:flex;
+align-items:center;
+justify-content:center;
+background:linear-gradient(135deg,#e7eddf,#d4dfcb);
+color:#36553a;
+font-size:38px;
+}
+
+.hero-photo{
+width:100%;
+aspect-ratio:16/9;
+max-height:360px;
+}
+
+.hero-photo .food-fallback{
+font-size:70px;
+}
+
+.meal-photo{
+width:112px;
+height:94px;
+border-radius:12px;
+}
+
+.alternative-photo{
+width:100%;
+aspect-ratio:16/9;
+max-height:280px;
+border-radius:12px;
+margin-bottom:14px;
+}
+
+.current-photo{
+width:100%;
+aspect-ratio:16/9;
+max-height:260px;
+border-radius:12px;
+margin-bottom:16px;
+}
+
 @media(min-width:700px){
 .grid{grid-template-columns:repeat(4,1fr)}
-.hero{padding:36px}
+.hero-body{padding:32px}
 }
+
+@media(max-width:600px){
+main{padding:14px 12px 100px}
+header{padding:12px}
+.hero-body{padding:20px}
+.hero h2{font-size:26px}
+.hero-photo{aspect-ratio:4/3}
+.meal{gap:8px;padding:9px}
+.meal-photo{width:70px;height:80px}
+.meal-photo .food-fallback{font-size:26px}
+.meal-info strong{font-size:14px}
+.meal-info small{font-size:11px}
+.meal-info>span{font-size:12px}
+.meal>.tag{font-size:10px;padding:5px}
+.day{min-width:37px;font-size:10px;padding:8px 3px}
+}
+
 @media(max-width:400px){
-.meal{gap:8px;padding:10px}
-.tag{font-size:10px}
-.day{min-width:42px}
+.meal-photo{width:60px;height:74px}
 h1{font-size:19px}
+.meal>.tag{max-width:52px;text-align:center}
 }
 </style>
 </head>
@@ -175,6 +254,7 @@ let recipes=[];
 let alternatives=[];
 let preferences=[];
 let feedback=[];
+let foodImages=[];
 let page='home';
 let previous='home';
 let mealId=null;
@@ -262,7 +342,6 @@ return numberLabel(n)+(u?' '+u:'');
 }
 
 function ingredientText(i){
-
 if(typeof i==='string')return i;
 
 return [
@@ -270,7 +349,6 @@ i?.quantity==null?'':numberLabel(i.quantity),
 i?.unit,
 i?.name??i?.product_name
 ].filter(x=>x!=null&&x!=='').join(' ');
-
 }
 
 function currentMeal(){
@@ -279,6 +357,53 @@ return meals.find(x=>x.id===mealId);
 
 function recipeById(id){
 return recipes.find(x=>x.id===id);
+}
+
+/* V4 - BIBLIOTECA FOTO */
+
+function foodPhoto(recipeId,style='meal-photo'){
+const recipe=recipeById(recipeId);
+
+const photo=foodImages.find(
+f=>f.id===recipe?.food_image_id&&f.status==='ready'
+);
+
+const valid=photo&&
+/^images\/(?:food\/)?[a-z0-9-]+\.webp$/.test(photo.image_path);
+
+return `
+<span class="food-frame ${style}">
+<span class="food-fallback" aria-hidden="true">🍽️</span>
+${valid?`
+<img
+src="${esc(photo.image_path)}"
+alt="${esc(photo.alt_text||recipe?.name||'Preparat culinar')}"
+loading="${style==='hero-photo'?'eager':'lazy'}"
+decoding="async"
+onerror="this.remove()">
+`:''}
+</span>`;
+}
+
+async function loadFoodImages(uid,ids){
+if(!ids.length)return [];
+
+try{
+const {data,error}=await db
+.from('food_images')
+.select('id,image_path,alt_text,status')
+.eq('user_id',uid)
+.eq('status','ready')
+.in('id',ids);
+
+if(error)throw error;
+
+return data||[];
+
+}catch(e){
+console.warn('Biblioteca foto indisponibilă:',e.message);
+return [];
+}
 }
 
 function mealAlternatives(id){
@@ -299,7 +424,6 @@ mealAlternatives(m.id).length
 }
 
 function controls(){
-
 const m=menus[selected];
 
 return `
@@ -314,7 +438,6 @@ ${m?esc(dateLabel(m.week_start)+' – '+dateLabel(weekEnd(m.week_start))):'Niciu
 <button class="secondary" data-week="1"
 ${selected>=menus.length-1||saving?'disabled':''}>›</button>
 </div>`;
-
 }
 
 function mealList(){
@@ -322,6 +445,8 @@ function mealList(){
 return meals.length?meals.map(m=>`
 
 <button class="meal" data-meal="${esc(m.id)}">
+
+${foodPhoto(m.recipe_id,'meal-photo')}
 
 <span class="day">
 ${esc(dayLabel(m.meal_date))}<br>
@@ -345,7 +470,6 @@ ${m.cooked_by==='bunica'?'👵 Bunica':'🏠 Familie'}
 </button>
 
 `).join(''):'<div class="empty">Nu există preparate salvate.</div>';
-
 }
 
 function recipeDetails(r,m){
@@ -387,11 +511,9 @@ ${ingredients.map(i=>`<li>${esc(ingredientText(i))}</li>`).join('')}
 ${esc(r?.instructions||'Rețeta detaliată nu este încă disponibilă.')}
 </div>
 </div>`;
-
 }
 
 function acquired(s){
-
 if(s.acquired_quantity!=null)
 return Number(s.acquired_quantity);
 
@@ -399,15 +521,12 @@ if(s.purchased||s.already_available)
 return Number(s.quantity??0);
 
 return 0;
-
 }
 
 function remaining(s){
-
 if(s.quantity==null)return null;
 
 return Math.max(0,Number(s.quantity)-acquired(s));
-
 }
 
 function shoppingRow(s){
@@ -460,9 +579,7 @@ Disponibil, cantitate neprecizată
 `:''}
 
 </label>
-
 </div>`;
-
 }
 
 function render(){
@@ -493,6 +610,11 @@ const f=current||next;
 c.innerHTML=`
 
 <div class="hero">
+
+${f?foodPhoto(f.recipe_id,'hero-photo'):''}
+
+<div class="hero-body">
+
 <div class="eyebrow">
 ${current?'CINA DE ASTĂZI':next?'URMĂTOAREA CINĂ':'MASTERCHEF GICĂ'}
 </div>
@@ -503,11 +625,14 @@ ${current?'CINA DE ASTĂZI':next?'URMĂTOAREA CINĂ':'MASTERCHEF GICĂ'}
 
 ${f?`
 <p>📅 ${esc(dateLabel(f.meal_date))}</p>
+<p>⏱ ${esc(f.cooking_time??'—')} min · ${esc(f.cooking_method)}</p>
+
 <button class="recipe-link" data-meal="${esc(f.id)}">
 Vezi rețeta ›
 </button>
 `:''}
 
+</div>
 </div>
 
 <h2>Meniul săptămânii</h2>
@@ -533,7 +658,6 @@ ${mealList()}
 </button>
 
 </div>`;
-
 }
 
 else if(page==='menu'){
@@ -542,7 +666,6 @@ c.innerHTML=`
 <h2>Meniul săptămânii</h2>
 ${controls()}
 ${mealList()}`;
-
 }
 
 else if(page==='recipe'){
@@ -565,6 +688,10 @@ c.innerHTML=`
 
 <div class="hero">
 
+${foodPhoto(m.recipe_id,'hero-photo')}
+
+<div class="hero-body">
+
 <div class="eyebrow">
 REȚETA ZILEI · ${esc(dateLabel(m.meal_date))}
 </div>
@@ -572,6 +699,7 @@ REȚETA ZILEI · ${esc(dateLabel(m.meal_date))}
 <h2>${esc(m.dish_name)}</h2>
 <p>${esc(m.side_dish)}</p>
 
+</div>
 </div>
 
 ${canReplace(m)?`
@@ -591,7 +719,6 @@ Lista de cumpărături se va actualiza automat.
 `:''}
 
 ${recipeDetails(r,m)}`;
-
 }
 
 else if(page==='replace'){
@@ -617,6 +744,9 @@ ${saving?'disabled':''}>
 </button>
 
 <div class="card">
+
+${foodPhoto(m.recipe_id,'current-photo')}
+
 <div class="eyebrow muted">PREPARATUL ACTUAL</div>
 <h2 style="margin-top:12px">${esc(m.dish_name)}</h2>
 <p>${esc(m.side_dish)}</p>
@@ -678,6 +808,8 @@ p.item_name.toLowerCase()===r.name.toLowerCase()
 return `
 
 <div class="alternative ${active?'selected':''}">
+
+${foodPhoto(a.recipe_id,'alternative-photo')}
 
 <small>Alternativa ${esc(a.position)}</small>
 
@@ -759,7 +891,6 @@ ${saving?'Se actualizează meniul...':'Confirmă schimbarea'}
 </button>
 
 </div>`;
-
 }
 
 else if(page==='shopping'){
@@ -859,7 +990,6 @@ s.unit
 </div>
 
 `:''}`;
-
 }
 
 else if(page==='preferences'){
@@ -933,7 +1063,6 @@ ${esc(new Date(f.created_at).toLocaleDateString('ro-RO'))}
 `).join(''):'<p class="muted">Nu ai schimbat încă niciun preparat.</p>'}
 
 </div>`;
-
 }
 
 else if(page==='profile'){
@@ -963,17 +1092,18 @@ Actualizează datele
 
 <div class="card">
 
-<h3>Masterchef Gică V3</h3>
+<h3>Masterchef Gică V4</h3>
 
 <p class="muted">
-Rețete, alternative, cumpărături inteligente
-și memorie culinară.
+Visual Food – rețete ilustrate, alternative,
+cumpărături inteligente și memorie culinară.
 </p>
 
-<small>Versiunea 3.0</small>
+<p>📷 ${foodImages.length} fotografii disponibile pentru meniul selectat</p>
+
+<small>Versiunea 4.0</small>
 
 </div>`;
-
 }
 
 else{
@@ -991,7 +1121,6 @@ Această secțiune va fi disponibilă într-o versiune viitoare.
 <button data-page="home">Înapoi acasă</button>
 
 </div>`;
-
 }
 
 }
@@ -1019,7 +1148,6 @@ return {
 preferences:p.data||[],
 feedback:f.data||[]
 };
-
 }
 
 async function loadWeek(){
@@ -1032,6 +1160,7 @@ meals=[];
 shopping=[];
 recipes=[];
 alternatives=[];
+foodImages=[];
 loading=true;
 
 render();
@@ -1100,6 +1229,18 @@ if(v!==version)return;
 if(r.error)throw r.error;
 
 recipes=r.data||[];
+
+/* V4 - Încărcarea fotografiilor asociate */
+
+const photoIds=[...new Set(
+recipes.map(r=>r.food_image_id).filter(Boolean)
+)];
+
+const photos=await loadFoodImages(uid,photoIds);
+
+if(v!==version)return;
+
+foodImages=photos;
 
 }
 
@@ -1319,6 +1460,7 @@ recipes=[];
 alternatives=[];
 preferences=[];
 feedback=[];
+foodImages=[];
 pending.clear();
 page='home';
 previous='home';
