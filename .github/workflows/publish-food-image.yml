@@ -1,0 +1,87 @@
+
+name: Masterchef Gica - Publish Food Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: masterchef-food-image-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install requests==2.32.5 Pillow==12.1.1
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile scripts/publish_food_image.py
+
+      - name: Download and optimize food image
+        run: |
+          python scripts/publish_food_image.py
+
+      - name: Verify generated files
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image
+
+          image_path = Path("images/paste-bolognese.webp")
+          credits_path = Path("images/paste-bolognese.json")
+
+          assert image_path.is_file(), "Missing image"
+          assert credits_path.is_file(), "Missing credits"
+
+          with Image.open(image_path) as image:
+              assert image.format == "WEBP"
+              image.verify()
+
+          credits = json.loads(
+              credits_path.read_text(encoding="utf-8")
+          )
+
+          assert credits["author_name"]
+          assert credits["license_name"]
+          assert credits["license_url"]
+          assert credits["source_url"]
+
+          print("[SUCCESS] Image and credits verified")
+          PY
+
+      - name: Commit and push image
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add images/paste-bolognese.webp
+          git add images/paste-bolognese.json
+
+          if git diff --cached --quiet; then
+            echo "[OK] No new changes"
+            exit 0
+          fi
+
+          git commit -m "Auto Images: add Paste bolognese"
+          git push origin HEAD:main
+
+          echo "[SUCCESS] Image committed to GitHub"
