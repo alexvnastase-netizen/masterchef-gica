@@ -1,102 +1,388 @@
 
-import os
 import re
 import io
 import json
 import time
 import argparse
 import unicodedata
+
 from pathlib import Path
 from html import unescape
 from urllib.parse import urlparse
+from collections import Counter
+from datetime import datetime, timezone
 
 import requests
 from PIL import Image, ImageOps
 
 
-# MASTERCHEF GICA V4 - AUTO IMAGES
+# ==================================================
+# MASTERCHEF GICA V4 - AUTO IMAGES ENGINE V2
+# ==================================================
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE_DIR = ROOT / "images"
-MANIFEST = ROOT / "images" / "commons-manifest.json"
+MANIFEST = IMAGE_DIR / "commons-manifest.json"
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 
 MAX_DOWNLOAD = 15 * 1024 * 1024
 MAX_IMAGES = 20
+MAX_QUERIES = 6
+MAX_CANDIDATES = 5
 
 Image.MAX_IMAGE_PIXELS = 25000000
 
 USER_AGENT = (
-    "MasterchefGicaFoodImages/1.0 "
+    "MasterchefGicaFoodImages/2.0 "
     "(https://github.com/alexvnastase-netizen/masterchef-gica)"
 )
+
+# ==================================================
+# LICENTE ACCEPTATE
+# ==================================================
 
 LICENSES = {
     "CC BY 4.0":
         "https://creativecommons.org/licenses/by/4.0/",
     "CC BY 3.0":
         "https://creativecommons.org/licenses/by/3.0/",
+    "CC BY 2.5":
+        "https://creativecommons.org/licenses/by/2.5/",
     "CC BY 2.0":
         "https://creativecommons.org/licenses/by/2.0/",
+    "CC BY 1.0":
+        "https://creativecommons.org/licenses/by/1.0/",
+    "CC BY-SA 4.0":
+        "https://creativecommons.org/licenses/by-sa/4.0/",
+    "CC BY-SA 3.0":
+        "https://creativecommons.org/licenses/by-sa/3.0/",
+    "CC BY-SA 2.5":
+        "https://creativecommons.org/licenses/by-sa/2.5/",
+    "CC BY-SA 2.0":
+        "https://creativecommons.org/licenses/by-sa/2.0/",
+    "CC BY-SA 1.0":
+        "https://creativecommons.org/licenses/by-sa/1.0/",
     "CC0":
         "https://creativecommons.org/publicdomain/zero/1.0/",
 }
 
+
+# ==================================================
+# DICTIONAR CULINAR MULTILINGV
+# ==================================================
+
 SEARCH_TERMS = {
-    "pui-teriyaki": "teriyaki chicken",
-    "noodles-cu-pui-si-legume":
+    "pui-teriyaki": [
+        "teriyaki chicken",
+        "chicken teriyaki rice",
+        "pollo teriyaki",
+        "poulet teriyaki",
+    ],
+
+    "noodles-cu-pui-si-legume": [
         "chicken vegetable noodles",
-    "orez-prajit-cu-pui-si-legume":
+        "chicken stir fry noodles",
+        "chicken noodles vegetables",
+        "nouilles poulet legumes",
+        "fideos con pollo y verduras",
+    ],
+
+    "orez-prajit-cu-pui-si-legume": [
+        "chicken fried rice vegetables",
         "chicken fried rice",
-    "pui-la-gratar-cu-orez":
+        "fried rice with chicken",
+        "arroz frito con pollo",
+        "riz saute au poulet",
+        "nasi goreng ayam",
+    ],
+
+    "pui-la-gratar-cu-orez": [
         "grilled chicken rice",
-    "ostropel-de-porc":
+        "grilled chicken with rice",
+        "pollo a la plancha con arroz",
+        "poulet grille riz",
+    ],
+
+    "ostropel-de-porc": [
+        "ostropel de porc",
         "pork tomato garlic stew",
-    "tocanita-de-porc-cu-orez":
+        "pork stew tomato garlic",
+        "cerdo guisado tomate ajo",
+    ],
+
+    "tocanita-de-porc-cu-orez": [
         "pork stew rice",
-    "mazare-cu-carne-de-porc":
+        "pork stew with rice",
+        "cerdo guisado con arroz",
+        "ragout de porc riz",
+    ],
+
+    "mazare-cu-carne-de-porc": [
         "pork green peas stew",
-    "cotlet-cu-cartofi-la-ninja":
+        "pork and peas stew",
+        "cerdo con guisantes",
+        "porc petits pois",
+    ],
+
+    "cotlet-cu-cartofi-la-ninja": [
         "pork chop potatoes",
-    "cotlet-cu-legume-in-sos-de-soia":
+        "pork chops roasted potatoes",
+        "pork cutlet potatoes",
+        "cotelette de porc pommes de terre",
+    ],
+
+    "cotlet-cu-legume-in-sos-de-soia": [
+        "pork chop vegetables soy sauce",
         "pork vegetables soy sauce",
-    "fasii-de-porc-cu-noodles":
+        "pork stir fry vegetables soy sauce",
+    ],
+
+    "fasii-de-porc-cu-noodles": [
         "pork noodles",
-    "chiftelute-cu-sos-si-orez":
+        "pork stir fry noodles",
+        "noodles with pork",
+        "nouilles au porc",
+    ],
+
+    "chiftelute-cu-sos-si-orez": [
         "meatballs sauce rice",
-    "paste-bolognese":
+        "meatballs with rice sauce",
+        "albondigas con arroz salsa",
+        "boulettes viande riz sauce",
+    ],
+
+    "paste-bolognese": [
         "spaghetti bolognese",
-    "musaca-de-cartofi":
+        "pasta bolognese",
+        "spaghetti alla bolognese",
+        "spaghetti sauce bolognaise",
+        "espaguetis a la bolonesa",
+    ],
+
+    "musaca-de-cartofi": [
         "potato moussaka",
-    "quesadilla-cu-pui":
+        "moussaka potatoes",
+        "potato meat moussaka",
+        "musaca de cartofi",
+    ],
+
+    "quesadilla-cu-pui": [
         "chicken quesadilla",
-    "crispy-de-pui-cu-cartofi":
+        "chicken quesadillas",
+        "quesadilla with chicken",
+        "quesadillas de pollo",
+        "quesadilla de pollo",
+        "quesadilla au poulet",
+    ],
+
+    "crispy-de-pui-cu-cartofi": [
         "fried chicken french fries",
-    "wrap-cu-pui-la-gratar":
+        "crispy chicken fries",
+        "chicken tenders fries",
+        "pollo frito patatas fritas",
+    ],
+
+    "wrap-cu-pui-la-gratar": [
         "grilled chicken wrap",
-    "tocanita-de-cartofi-cu-porc":
+        "grilled chicken tortilla wrap",
+        "wrap de pollo a la plancha",
+        "wrap poulet grille",
+    ],
+
+    "tocanita-de-cartofi-cu-porc": [
         "pork potato stew",
-    "cotlet-de-porc-la-gratar":
+        "pork stew potatoes",
+        "cerdo guisado con patatas",
+        "ragout porc pommes de terre",
+    ],
+
+    "cotlet-de-porc-la-gratar": [
         "grilled pork chop",
-    "chiftelute-marinate":
+        "grilled pork chops",
+        "chuleta de cerdo a la parrilla",
+        "cotelette de porc grillee",
+    ],
+
+    "chiftelute-marinate": [
         "meatballs tomato sauce",
-    "shaorma-de-casa-cu-pui":
+        "meatballs in tomato sauce",
+        "albondigas en salsa de tomate",
+        "boulettes sauce tomate",
+    ],
+
+    "shaorma-de-casa-cu-pui": [
         "chicken shawarma",
+        "chicken shawarma wrap",
+        "shawarma de pollo",
+        "shawarma poulet",
+    ],
+
+    "somon-la-cuptor": [
+        "baked salmon",
+        "oven roasted salmon",
+        "salmon al horno",
+        "saumon au four",
+    ],
+
+    "ostropel-de-pui": [
+        "ostropel de pui",
+        "chicken tomato garlic stew",
+        "chicken stew tomato garlic",
+        "pollo guisado tomate ajo",
+    ],
+
+    "pizza": [
+        "pizza",
+        "Italian pizza",
+    ],
+
+    "snitel-de-pui": [
+        "chicken schnitzel",
+        "breaded chicken cutlet",
+        "escalope de poulet panee",
+    ],
 }
+
+
+# ==================================================
+# GRUPURI DE SINONIME
+# ==================================================
+
+SYNONYMS = {
+    "chicken": {
+        "chicken", "pollo", "poulet",
+        "pui", "ayam", "huhn",
+    },
+
+    "pork": {
+        "pork", "porc", "cerdo",
+        "schwein", "svinekjott",
+    },
+
+    "rice": {
+        "rice", "arroz", "riz",
+        "orez", "nasi", "reis",
+    },
+
+    "noodles": {
+        "noodle", "noodles", "nouilles",
+        "fideos", "nudeln",
+    },
+
+    "vegetables": {
+        "vegetable", "vegetables",
+        "legumes", "verduras",
+        "gemuse", "legume",
+    },
+
+    "potatoes": {
+        "potato", "potatoes", "patata",
+        "patatas", "cartofi", "kartoffeln",
+    },
+
+    "meatballs": {
+        "meatball", "meatballs",
+        "albondigas", "boulettes",
+        "chiftelute",
+    },
+
+    "quesadilla": {
+        "quesadilla", "quesadillas",
+    },
+
+    "bolognese": {
+        "bolognese", "bolognaise",
+        "bolonesa", "bolognesa",
+    },
+
+    "grilled": {
+        "grill", "grilled", "grille",
+        "gratar", "parrilla", "plancha",
+        "gegrillt",
+    },
+
+    "fried": {
+        "fried", "frito", "frita",
+        "frit", "prajit", "saute",
+        "goreng",
+    },
+
+    "baked": {
+        "baked", "roasted", "oven",
+        "horno", "four", "cuptor",
+    },
+
+    "stew": {
+        "stew", "ragout", "guisado",
+        "guisada", "tocanita",
+    },
+
+    "tomato": {
+        "tomato", "tomatoes", "tomate",
+        "tomates", "rosii",
+    },
+
+    "garlic": {
+        "garlic", "ajo", "ail",
+        "usturoi",
+    },
+
+    "sauce": {
+        "sauce", "salsa", "sos",
+    },
+
+    "salmon": {
+        "salmon", "saumon", "somon",
+    },
+
+    "shawarma": {
+        "shawarma", "shaorma", "shwarma",
+    },
+
+    "peas": {
+        "peas", "guisantes", "pois",
+        "mazare",
+    },
+
+    "wrap": {
+        "wrap", "wraps",
+    },
+
+    "chop": {
+        "chop", "chops", "cotlet",
+        "chuleta", "cotelette",
+    },
+
+    "pasta": {
+        "pasta", "paste", "spaghetti",
+        "espaguetis", "spaghete",
+    },
+}
+
 
 STOP_WORDS = {
     "with", "and", "the", "food",
     "dish", "meal", "of", "cu",
-    "si", "de", "la", "in",
+    "si", "de", "la", "in", "con",
+    "avec", "au", "a", "en", "alla",
+    "el", "al", "y", "et", "der",
+    "die", "das", "und", "file",
+    "jpg", "jpeg", "png", "webp",
+    "ninja", "casa", "homemade",
 }
+
 
 EXCLUDED_WORDS = {
     "logo", "icon", "diagram",
-    "map", "drawing", "illustration",
-    "packaging", "menu cover",
-    "raw meat", "uncooked",
+    "drawing", "illustration",
+    "packaging", "uncooked",
+    "raw meat", "menu cover",
+    "advertisement", "poster",
+    "restaurant interior",
+    "restaurant exterior",
 }
+
 
 session = requests.Session()
 
@@ -105,6 +391,10 @@ session.headers.update({
     "Accept": "application/json",
 })
 
+
+# ==================================================
+# FUNCTII GENERALE
+# ==================================================
 
 def slugify(value):
 
@@ -117,10 +407,10 @@ def slugify(value):
         if not unicodedata.combining(c)
     )
 
-    value = value.lower()
-
     return re.sub(
-        r"[^a-z0-9]+", "-", value
+        r"[^a-z0-9]+",
+        "-",
+        value.lower(),
     ).strip("-")
 
 
@@ -138,14 +428,38 @@ def clean_text(value):
 def tokens(value):
 
     return {
-        word for word in slugify(value).split("-")
+        word
+        for word in slugify(value).split("-")
         if word and word not in STOP_WORDS
     }
+
+
+def concepts(value):
+
+    result = set()
+
+    for word in tokens(value):
+
+        matched = False
+
+        for concept, synonyms in SYNONYMS.items():
+
+            if word in synonyms:
+
+                result.add(concept)
+                matched = True
+                break
+
+        if not matched:
+            result.add(word)
+
+    return result
 
 
 def safe_url(value, allowed_host):
 
     try:
+
         parsed = urlparse(value)
 
         return (
@@ -157,14 +471,59 @@ def safe_url(value, allowed_host):
         )
 
     except (ValueError, TypeError):
+
         return False
 
 
+def metadata_value(metadata, key):
+
+    return clean_text(
+        metadata.get(key, {}).get("value", "")
+    )
+
+
+def normalize_license(value):
+
+    value = value.strip().upper()
+
+    if value in {
+        "CC0 1.0",
+        "CC0 1.0 UNIVERSAL",
+    }:
+        return "CC0"
+
+    return value
+
+
+def normalize_license_url(value):
+
+    value = value.strip()
+
+    if value.startswith("http://"):
+        value = "https://" + value[7:]
+
+    return value.rstrip("/")
+
+
+# ==================================================
+# WIKIMEDIA API
+# ==================================================
+
 def api_get(params):
+
+    params = dict(params)
+
+    params.update({
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "maxlag": 5,
+    })
 
     for attempt in range(3):
 
         try:
+
             response = session.get(
                 COMMONS_API,
                 params=params,
@@ -183,6 +542,7 @@ def api_get(params):
                 continue
 
             if response.status_code != 200:
+
                 raise RuntimeError(
                     "Wikimedia HTTP "
                     + str(response.status_code)
@@ -191,8 +551,19 @@ def api_get(params):
             data = response.json()
 
             if "error" in data:
+
+                error = data["error"]
+
+                if (
+                    error.get("code") == "maxlag"
+                    and attempt < 2
+                ):
+                    time.sleep(10)
+                    continue
+
                 raise RuntimeError(
-                    "Wikimedia API error"
+                    "Wikimedia API: "
+                    + str(error.get("code"))
                 )
 
             return data
@@ -210,88 +581,152 @@ def api_get(params):
     raise RuntimeError("Wikimedia indisponibil")
 
 
-def metadata_value(metadata, key):
+def image_parameters():
 
-    return clean_text(
-        metadata.get(key, {}).get("value", "")
-    )
+    return {
+        "prop": "imageinfo|categories",
+        "iiprop": "url|size|mime|extmetadata",
+        "iiurlwidth": 1000,
+        "iiextmetadatalanguage": "en",
+        "cllimit": 30,
+    }
 
 
 def search_commons(query):
 
-    data = api_get({
-        "action": "query",
-        "format": "json",
-        "formatversion": 2,
+    params = image_parameters()
+
+    params.update({
         "generator": "search",
         "gsrsearch": query + " filetype:bitmap",
         "gsrnamespace": 6,
         "gsrlimit": 20,
-        "prop": "imageinfo",
-        "iiprop": (
-            "url|size|mime|extmetadata"
-        ),
-        "iiurlwidth": 1000,
-        "iiextmetadatalanguage": "en",
-        "maxlag": 5,
     })
+
+    data = api_get(params)
 
     return data.get(
         "query", {}
     ).get("pages", [])
 
 
-def evaluate_candidate(page, query):
+def search_categories(query):
+
+    data = api_get({
+        "list": "search",
+        "srsearch": query,
+        "srnamespace": 14,
+        "srlimit": 3,
+    })
+
+    categories = data.get(
+        "query", {}
+    ).get("search", [])
+
+    pages = []
+
+    for category in categories:
+
+        title = category.get("title")
+
+        if not title:
+            continue
+
+        print("[CATEGORIE]", title)
+
+        params = image_parameters()
+
+        params.update({
+            "generator": "categorymembers",
+            "gcmtitle": title,
+            "gcmtype": "file",
+            "gcmlimit": 15,
+        })
+
+        result = api_get(params)
+
+        pages.extend(
+            result.get(
+                "query", {}
+            ).get("pages", [])
+        )
+
+        time.sleep(1)
+
+    return pages
+
+
+# ==================================================
+# EVALUAREA RELEVANTEI
+# ==================================================
+
+def evaluate_candidate(
+    page,
+    query,
+    required_concepts,
+    rejected,
+):
 
     infos = page.get("imageinfo", [])
 
     if not infos:
+
+        rejected["no_imageinfo"] += 1
         return None
 
     info = infos[0]
+    metadata = info.get("extmetadata", {})
 
-    metadata = info.get(
-        "extmetadata", {}
-    )
-
-    license_name = metadata_value(
-        metadata, "LicenseShortName"
+    license_name = normalize_license(
+        metadata_value(
+            metadata,
+            "LicenseShortName",
+        )
     )
 
     if license_name not in LICENSES:
+
+        rejected[
+            "license_not_allowed:"
+            + (license_name or "unknown")
+        ] += 1
+
         return None
 
     license_url = metadata_value(
-        metadata, "LicenseUrl"
+        metadata,
+        "LicenseUrl",
     )
 
     if (
-        license_url.rstrip("/")
-        != LICENSES[license_name].rstrip("/")
+        normalize_license_url(license_url)
+        != normalize_license_url(
+            LICENSES[license_name]
+        )
     ):
+
+        rejected["license_url_mismatch"] += 1
         return None
 
     restrictions = metadata_value(
-        metadata, "Restrictions"
+        metadata,
+        "Restrictions",
     )
 
     if restrictions:
+
+        rejected["restrictions"] += 1
         return None
 
     author = metadata_value(
-        metadata, "Artist"
+        metadata,
+        "Artist",
     )
 
     if not author:
+
+        rejected["missing_author"] += 1
         return None
-
-    credit = metadata_value(
-        metadata, "Credit"
-    )
-
-    attribution = metadata_value(
-        metadata, "Attribution"
-    )
 
     mime = info.get("mime", "")
 
@@ -300,25 +735,33 @@ def evaluate_candidate(page, query):
         "image/png",
         "image/webp",
     }:
+
+        rejected["unsupported_format"] += 1
         return None
 
     width = info.get("width", 0)
     height = info.get("height", 0)
 
     if width < 600 or height < 400:
+
+        rejected["small_image"] += 1
         return None
 
     if not 0.65 <= width / height <= 2.8:
+
+        rejected["bad_aspect_ratio"] += 1
         return None
 
     title = page.get("title", "")
 
     description = metadata_value(
-        metadata, "ImageDescription"
+        metadata,
+        "ImageDescription",
     )
 
-    categories = metadata_value(
-        metadata, "Categories"
+    categories = " ".join(
+        item.get("title", "")
+        for item in page.get("categories", [])
     )
 
     searchable = (
@@ -330,36 +773,66 @@ def evaluate_candidate(page, query):
         word in searchable
         for word in EXCLUDED_WORDS
     ):
+
+        rejected["excluded_content"] += 1
         return None
 
-    required = tokens(query)
+    required = set(required_concepts)
 
     if not required:
+
+        rejected["empty_query"] += 1
         return None
 
-    found = tokens(
+    title_concepts = concepts(title)
+
+    description_concepts = concepts(
         title + " " + description
     )
 
-    matched = required & found
+    all_concepts = concepts(searchable)
+
+    matched = required & all_concepts
 
     relevance = (
         len(matched) / len(required)
     )
 
-    # Toate cuvintele importante trebuie
-    # sa apara in titlu sau descriere.
+    # Ingredientele principale si metoda
+    # de gatire trebuie confirmate textual.
 
-    if relevance < 1.0:
+    essential = required & {
+        "chicken", "pork", "salmon",
+        "rice", "noodles", "potatoes",
+        "quesadilla", "bolognese",
+        "meatballs", "shawarma", "wrap",
+        "grilled", "fried", "baked",
+        "stew", "tomato", "garlic",
+        "peas", "vegetables", "sauce",
+        "chop",
+    }
+
+    if not essential.issubset(all_concepts):
+
+        rejected["missing_essential_concepts"] += 1
         return None
 
-    title_matches = len(
-        required & tokens(title)
-    )
+    if relevance < 0.75:
+
+        rejected["low_relevance"] += 1
+        return None
+
+    if len(required & description_concepts) < 1:
+
+        rejected["weak_title_description"] += 1
+        return None
 
     score = (
         relevance * 100
-        + title_matches * 10
+        + len(required & title_concepts) * 15
+        + len(
+            required & description_concepts
+        ) * 5
         + min(width, 2000) / 100
     )
 
@@ -374,55 +847,219 @@ def evaluate_candidate(page, query):
 
     if not safe_url(
         download_url,
-        "upload.wikimedia.org"
+        "upload.wikimedia.org",
     ):
+
+        rejected["unsafe_download_url"] += 1
         return None
 
     if not safe_url(
         source_url,
-        "commons.wikimedia.org"
+        "commons.wikimedia.org",
     ):
+
+        rejected["unsafe_source_url"] += 1
         return None
 
     return {
         "title": title,
         "score": score,
+        "relevance": round(relevance, 2),
         "download_url": download_url,
         "source_url": source_url,
         "author_name": author,
         "license_name": license_name,
         "license_url": LICENSES[license_name],
-        "credit": credit,
-        "attribution": attribution,
+        "credit": metadata_value(
+            metadata, "Credit"
+        ),
+        "attribution": metadata_value(
+            metadata, "Attribution"
+        ),
+        "search_query": query,
     }
 
 
-def find_best_image(query):
+# ==================================================
+# CONSTRUIREA CAUTARILOR
+# ==================================================
 
-    candidates = []
+def build_queries(dish_name, search_query=None):
 
-    for page in search_commons(query):
+    key = slugify(dish_name)
 
-        candidate = evaluate_candidate(
-            page, query
+    queries = []
+
+    if search_query:
+
+        if isinstance(search_query, list):
+
+            queries.extend(search_query)
+
+        else:
+
+            queries.append(str(search_query))
+
+    queries.extend(
+        SEARCH_TERMS.get(key, [])
+    )
+
+    if not queries:
+
+        queries.append(dish_name)
+
+    result = []
+
+    for query in queries:
+
+        query = str(query).strip()
+
+        if query and query not in result:
+
+            result.append(query)
+
+    return result[:MAX_QUERIES]
+
+
+def find_best_images(queries):
+
+    candidates = {}
+    rejected = Counter()
+
+    total_pages = 0
+
+    # Prima cautare defineste preparatul.
+    # Cautarile alternative nu trebuie sa
+    # elimine ingredientele principale.
+
+    required_concepts = concepts(queries[0])
+
+    for query in queries:
+
+        print("[CAUTARE]", query)
+
+        pages = search_commons(query)
+
+        total_pages += len(pages)
+
+        print(
+            "[REZULTATE BRUTE]",
+            len(pages),
         )
 
-        if candidate:
-            candidates.append(candidate)
+        for page in pages:
 
-    candidates.sort(
-        key=lambda x: x["score"],
+            candidate = evaluate_candidate(
+                page,
+                query,
+                required_concepts,
+                rejected,
+            )
+
+            if not candidate:
+                continue
+
+            key = candidate["source_url"]
+
+            previous = candidates.get(key)
+
+            if (
+                not previous
+                or candidate["score"]
+                > previous["score"]
+            ):
+
+                candidates[key] = candidate
+
+        if len(candidates) >= 3:
+
+            break
+
+        time.sleep(1)
+
+    # Cautam si in categorii daca nu am
+    # gasit suficiente fotografii.
+
+    if len(candidates) < 3:
+
+        for query in queries[:2]:
+
+            print(
+                "[CAUTARE CATEGORII]",
+                query,
+            )
+
+            pages = search_categories(query)
+
+            total_pages += len(pages)
+
+            for page in pages:
+
+                candidate = evaluate_candidate(
+                    page,
+                    query,
+                    required_concepts,
+                    rejected,
+                )
+
+                if not candidate:
+                    continue
+
+                key = candidate["source_url"]
+
+                previous = candidates.get(key)
+
+                if (
+                    not previous
+                    or candidate["score"]
+                    > previous["score"]
+                ):
+
+                    candidates[key] = candidate
+
+            if len(candidates) >= 3:
+                break
+
+            time.sleep(1)
+
+    result = sorted(
+        candidates.values(),
+        key=lambda item: item["score"],
         reverse=True,
     )
 
-    return candidates
+    print(
+        "[TOTAL REZULTATE ANALIZATE]",
+        total_pages,
+    )
 
+    print(
+        "[CANDIDATI ACCEPTATI]",
+        len(result),
+    )
+
+    print(
+        "[DIAGNOSTIC RESPINGERI]",
+        json.dumps(
+            dict(rejected.most_common()),
+            ensure_ascii=False,
+        ),
+    )
+
+    return result
+
+
+# ==================================================
+# DESCARCAREA FOTOGRAFIILOR
+# ==================================================
 
 def download_image(url):
 
     if not safe_url(
-        url, "upload.wikimedia.org"
+        url,
+        "upload.wikimedia.org",
     ):
+
         raise ValueError("Adresa nepermisa")
 
     with session.get(
@@ -434,6 +1071,7 @@ def download_image(url):
     ) as response:
 
         if response.status_code != 200:
+
             raise RuntimeError(
                 "Descarcare HTTP "
                 + str(response.status_code)
@@ -448,8 +1086,9 @@ def download_image(url):
             "image/png",
             "image/webp",
         }:
+
             raise ValueError(
-                "Format de imagine nepermis"
+                "Format imagine nepermis"
             )
 
         buffer = io.BytesIO()
@@ -462,6 +1101,7 @@ def download_image(url):
             total += len(chunk)
 
             if total > MAX_DOWNLOAD:
+
                 raise ValueError(
                     "Imagine prea mare"
                 )
@@ -473,21 +1113,27 @@ def download_image(url):
     return buffer
 
 
-def optimize_image(buffer, destination):
+# ==================================================
+# OPTIMIZARE WEBP
+# ==================================================
+
+def optimize_image(buffer):
 
     with Image.open(buffer) as original:
 
         if original.format not in {
-            "JPEG", "PNG", "WEBP"
+            "JPEG", "PNG", "WEBP",
         }:
+
             raise ValueError(
-                "Fisierul nu este o imagine acceptata"
+                "Format neacceptat"
             )
 
         if (
             original.width * original.height
             > Image.MAX_IMAGE_PIXELS
         ):
+
             raise ValueError(
                 "Rezolutie prea mare"
             )
@@ -496,6 +1142,7 @@ def optimize_image(buffer, destination):
             original.width < 600
             or original.height < 400
         ):
+
             raise ValueError(
                 "Rezolutie insuficienta"
             )
@@ -529,26 +1176,22 @@ def optimize_image(buffer, destination):
                 break
 
         if output.tell() > 250 * 1024:
+
             raise ValueError(
-                "Imaginea optimizata este prea mare"
+                "Imagine optimizata prea mare"
             )
 
-        destination.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+        return output.getvalue()
 
-        # Nu suprascriem fotografiile existente.
 
-        with destination.open("xb") as file:
-            file.write(output.getvalue())
-
-    return destination.stat().st_size
-
+# ==================================================
+# BIBLIOTECA SI ATRIBUIREA
+# ==================================================
 
 def load_manifest():
 
     if not MANIFEST.exists():
+
         return {}
 
     return json.loads(
@@ -591,6 +1234,7 @@ def process_dish(
     key = slugify(dish_name)
 
     if not key:
+
         return "invalid"
 
     destination = IMAGE_DIR / (
@@ -599,43 +1243,49 @@ def process_dish(
 
     manifest = load_manifest()
 
+    # Prioritate absoluta pentru fotografiile
+    # existente, inclusiv cele proprii.
+
     if destination.exists():
 
         print(
-            "[EXISTA]",
-            dish_name
+            "[REUTILIZARE]",
+            dish_name,
         )
 
         return "existing"
 
-    query = (
-        search_query
-        or SEARCH_TERMS.get(key)
+    queries = build_queries(
+        dish_name,
+        search_query,
     )
 
-    if not query:
-
-        print(
-            "[FARA TERMEN DE CAUTARE]",
-            dish_name
-        )
+    if not queries:
 
         return "no_query"
 
     print(
-        "[CAUTARE]",
+        "\n[PREPARAT]",
         dish_name,
-        "->",
-        query
     )
 
-    candidates = find_best_image(query)
+    print(
+        "[TERMENI]",
+        json.dumps(
+            queries,
+            ensure_ascii=False,
+        ),
+    )
+
+    candidates = find_best_images(
+        queries
+    )
 
     if not candidates:
 
         print(
             "[NICIO IMAGINE POTRIVITA]",
-            dish_name
+            dish_name,
         )
 
         return "not_found"
@@ -647,13 +1297,19 @@ def process_dish(
             print(
                 "[CANDIDAT]",
                 candidate["title"],
+                "|",
                 candidate["license_name"],
+                "| scor:",
+                round(candidate["score"], 1),
+                "|",
                 candidate["source_url"],
             )
 
         return "candidate_found"
 
-    for candidate in candidates[:3]:
+    for candidate in candidates[:MAX_CANDIDATES]:
+
+        created = False
 
         try:
 
@@ -661,8 +1317,9 @@ def process_dish(
                 candidate["download_url"]
             )
 
-            # Salvam atribuirea inaintea imaginii.
-            # Manifestul va fi public in GitHub.
+            image_bytes = optimize_image(
+                buffer
+            )
 
             record = {
                 "dish_key": key,
@@ -685,24 +1342,47 @@ def process_dish(
                     candidate["credit"],
                 "attribution":
                     candidate["attribution"],
-                "search_query": query,
+                "search_query":
+                    candidate["search_query"],
+                "relevance":
+                    candidate["relevance"],
                 "modifications":
                     "Resized and converted to WebP",
+                "downloaded_at":
+                    datetime.now(
+                        timezone.utc
+                    ).isoformat(),
             }
+
+            # Pentru CC BY-SA pastram licenta
+            # originala si pentru versiunea
+            # optimizata.
+
+            record["output_license"] = (
+                candidate["license_name"]
+            )
+
+            destination.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+            with destination.open("xb") as file:
+
+                created = True
+
+                file.write(image_bytes)
 
             manifest[key] = record
 
             save_manifest(manifest)
 
-            size = optimize_image(
-                buffer,
-                destination,
-            )
-
             print(
                 "[SALVAT]",
                 destination.name,
-                round(size / 1024),
+                round(
+                    len(image_bytes) / 1024
+                ),
                 "KB",
             )
 
@@ -716,14 +1396,20 @@ def process_dish(
                 str(error),
             )
 
-            if destination.exists():
-                raise
+            if created:
+
+                destination.unlink(
+                    missing_ok=True
+                )
 
             manifest.pop(key, None)
-            save_manifest(manifest)
 
     return "download_failed"
 
+
+# ==================================================
+# EXECUTIE
+# ==================================================
 
 def main():
 
@@ -736,7 +1422,7 @@ def main():
 
     parser.add_argument(
         "--query",
-        help="Termen de cautare in engleza",
+        help="Termen de cautare",
     )
 
     parser.add_argument(
@@ -802,12 +1488,39 @@ def main():
         time.sleep(2)
 
     print(
+        "\n[REZULTATE FINALE]"
+    )
+
+    print(
         json.dumps(
             results,
             ensure_ascii=False,
             indent=2,
         )
     )
+
+    summary = Counter(
+        results.values()
+    )
+
+    print(
+        "[SUMAR]",
+        json.dumps(
+            dict(summary),
+            ensure_ascii=False,
+        ),
+    )
+
+    if any(
+        result in {
+            "error",
+            "download_failed",
+            "invalid",
+        }
+        for result in results.values()
+    ):
+
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
