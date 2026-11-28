@@ -30,6 +30,123 @@ jobs:
       - name: Check Python syntax
         run: python -m py_compile scripts/food_images.py
 
+      - name: Test secure Supabase connection
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
+          SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          required = [
+              "SUPABASE_URL",
+              "SUPABASE_PUBLISHABLE_KEY",
+              "SUPABASE_BOT_EMAIL",
+              "SUPABASE_BOT_PASSWORD"
+          ]
+
+          for name in required:
+              if not os.environ.get(name):
+                  raise SystemExit(f"[ERROR] Missing secret: {name}")
+
+          print("[OK] All four secrets configured")
+
+          url = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_PUBLISHABLE_KEY"]
+
+          headers = {
+              "apikey": key,
+              "Content-Type": "application/json"
+          }
+
+          response = requests.post(
+              f"{url}/auth/v1/token",
+              params={"grant_type": "password"},
+              headers=headers,
+              json={
+                  "email": os.environ["SUPABASE_BOT_EMAIL"],
+                  "password": os.environ["SUPABASE_BOT_PASSWORD"]
+              },
+              timeout=30
+          )
+
+          if response.status_code != 200:
+              raise SystemExit(
+                  f"[ERROR] Authentication: HTTP {response.status_code}"
+              )
+
+          session = response.json()
+          token = session.get("access_token")
+          user_id = session.get("user", {}).get("id")
+
+          expected_id = "1ce6a086-0a8b-4e5c-914f-3cd171aa2879"
+
+          if not token or user_id != expected_id:
+              raise SystemExit("[ERROR] Unexpected bot identity")
+
+          print("[OK] Bot authentication successful")
+          print("[OK] Bot identity verified")
+
+          headers["Authorization"] = f"Bearer {token}"
+
+          response = requests.post(
+              f"{url}/rest/v1/rpc/bot_pending_images",
+              headers=headers,
+              json={},
+              timeout=30
+          )
+
+          if response.status_code != 200:
+              raise SystemExit(
+                  f"[ERROR] Image queue: HTTP {response.status_code}"
+              )
+
+          pending = response.json()
+
+          if not isinstance(pending, list):
+              raise SystemExit("[ERROR] Unexpected queue response")
+
+          print(f"[OK] Pending food images: {len(pending)}")
+
+          tables = [
+              "recipes",
+              "weekly_menus",
+              "menu_items",
+              "shopping_list",
+              "preferences",
+              "feedback",
+              "inventory",
+              "supermarket_offers",
+              "menu_alternatives",
+              "food_images"
+          ]
+
+          for table in tables:
+              response = requests.get(
+                  f"{url}/rest/v1/{table}",
+                  headers=headers,
+                  params={"select": "id", "limit": "1"},
+                  timeout=30
+              )
+
+              if response.status_code == 200:
+                  if response.json() != []:
+                      raise SystemExit(
+                          f"[SECURITY ERROR] Data visible in {table}"
+                      )
+              elif response.status_code != 403:
+                  raise SystemExit(
+                      f"[ERROR] {table}: HTTP {response.status_code}"
+                  )
+
+              print(f"[OK] Direct access isolated: {table}")
+
+          print("[SUCCESS] Secure Supabase connection verified")
+          PY
+
       - name: Test Wikimedia Commons
         run: |
           python scripts/food_images.py --dish "Paste bolognese" --dry-run
