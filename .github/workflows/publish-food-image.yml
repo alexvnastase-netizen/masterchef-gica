@@ -1,22 +1,42 @@
 
-name: Masterchef Gica - Publish Food Image
+name: Masterchef Gica V5 - Smart Food Library
 
 on:
   workflow_dispatch:
 
+  schedule:
+    - cron: '0 8 * * *'
+
+  push:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'images/**'
+
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: masterchef-food-image-publisher
   cancel-in-progress: false
 
 jobs:
-  publish-image:
+  prepare-library:
+
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
+      SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
 
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
@@ -33,65 +53,115 @@ jobs:
 
       - name: Check Python syntax
         run: |
-          python -m py_compile scripts/publish_food_image.py
-          python -m py_compile scripts/sync_food_image.py
+          python -m py_compile scripts/food_images.py
+          python -m py_compile scripts/food_library.py
 
-      - name: Download and optimize food image
+      - name: Process missing food images
+        if: github.event_name != 'push'
         run: |
-          python scripts/publish_food_image.py
+          python scripts/food_library.py --phase prepare
 
-      - name: Verify generated files
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          from PIL import Image
-
-          image_path = Path("images/paste-bolognese.webp")
-          credits_path = Path("images/paste-bolognese.json")
-
-          assert image_path.is_file(), "Missing image"
-          assert credits_path.is_file(), "Missing credits"
-
-          with Image.open(image_path) as image:
-              assert image.format == "WEBP"
-              image.verify()
-
-          credits = json.loads(
-              credits_path.read_text(encoding="utf-8")
-          )
-
-          assert credits["author_name"]
-          assert credits["license_name"]
-          assert credits["license_url"]
-          assert credits["source_url"]
-
-          print("[SUCCESS] Image and credits verified")
-          PY
-
-      - name: Commit and push image
+      - name: Save image library and AI queue
+        if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add images/paste-bolognese.webp
-          git add images/paste-bolognese.json
+          git add images/
 
           if git diff --cached --quiet; then
-            echo "[OK] No new changes"
-            exit 0
+            echo "[OK] No new library changes"
+          else
+            git commit -m "Masterchef V5: update food image library"
+            git push origin HEAD:main
           fi
 
-          git commit -m "Auto Images: add Paste bolognese"
-          git push origin HEAD:main
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
 
-          echo "[SUCCESS] Image committed to GitHub"
-
-      - name: Synchronize image with Supabase
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
-          SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
+      - name: Prepare website
         run: |
-          python scripts/sync_food_image.py
+          mkdir -p _site
+          cp index.html _site/
+          cp -R images _site/
+          rm -rf _site/images/pending
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: '_site'
+
+  deploy-website:
+
+    needs: prepare-library
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  synchronize-library:
+
+    needs: deploy-website
+
+    if: github.event_name != 'push'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
+      SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
+
+    steps:
+
+      - name: Checkout updated repository
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install requests==2.32.5 Pillow==12.1.1
+
+      - name: Synchronize published images
+        id: sync
+        continue-on-error: true
+        run: |
+          python scripts/food_library.py --phase publish
+
+      - name: Save final AI generation queue
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add images/pending/
+
+          if git diff --cached --quiet; then
+            echo "[OK] No queue changes"
+          else
+            git commit -m "Masterchef V5: synchronize image generation queue"
+            git push origin HEAD:main
+          fi
+
+      - name: Check synchronization result
+        if: steps.sync.outcome == 'failure'
+        run: |
+          echo "Some images require another synchronization attempt"
+          exit 1
