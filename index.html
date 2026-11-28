@@ -85,108 +85,23 @@ nav button.active{background:#e7eddf;color:#36553a}
 details{margin:12px 0}
 summary{cursor:pointer;font-weight:bold;color:#36553a}
 details .instructions{margin-top:12px}
-
-/* V5 - SMART FOOD LIBRARY */
-
-.food-frame{
-position:relative;
-display:block;
-overflow:hidden;
-background:#e7eddf;
-flex-shrink:0;
-}
-
-.food-frame img{
-position:absolute;
-inset:0;
-width:100%;
-height:100%;
-object-fit:cover;
-display:block;
-}
-
-.food-fallback{
-position:absolute;
-inset:0;
-display:flex;
-align-items:center;
-justify-content:center;
-background:linear-gradient(135deg,#e7eddf,#d4dfcb);
-color:#36553a;
-font-size:38px;
-}
-
-.hero-photo{
-width:100%;
-aspect-ratio:16/9;
-max-height:360px;
-}
-
-.hero-photo .food-fallback{
-font-size:70px;
-}
-
-.meal-photo{
-width:112px;
-height:94px;
-border-radius:12px;
-}
-
-.alternative-photo{
-width:100%;
-aspect-ratio:16/9;
-max-height:280px;
-border-radius:12px;
-margin-bottom:14px;
-}
-
-.current-photo{
-width:100%;
-aspect-ratio:16/9;
-max-height:260px;
-border-radius:12px;
-margin-bottom:16px;
-}
-
-/* V5 - WIKIMEDIA ATTRIBUTION */
-
-.photo-credit{
-display:block;
-background:#f3eee2;
-color:#52634e;
-font-size:11px;
-font-weight:normal;
-line-height:1.5;
-padding:9px 12px;
-overflow-wrap:anywhere;
-}
-
-.photo-credit a{
-color:#36553a;
-text-decoration:underline;
-}
-
-.photo-credit.compact{
-font-size:10px;
-padding:6px 10px;
-margin:-7px 0 12px;
-border-radius:8px;
-}
-
-.photo-credit.inline-credit{
-margin:-8px 0 14px;
-border-radius:8px;
-}
-
-.photo-credit .temporary-label{
-font-weight:bold;
-}
-
+.food-frame{position:relative;display:block;overflow:hidden;background:#e7eddf;flex-shrink:0}
+.food-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.food-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#e7eddf,#d4dfcb);color:#36553a;font-size:38px}
+.hero-photo{width:100%;aspect-ratio:16/9;max-height:360px}
+.hero-photo .food-fallback{font-size:70px}
+.meal-photo{width:112px;height:94px;border-radius:12px}
+.alternative-photo{width:100%;aspect-ratio:16/9;max-height:280px;border-radius:12px;margin-bottom:14px}
+.current-photo{width:100%;aspect-ratio:16/9;max-height:260px;border-radius:12px;margin-bottom:16px}
+.photo-credit{display:block;background:#f3eee2;color:#52634e;font-size:11px;font-weight:normal;line-height:1.5;padding:9px 12px;overflow-wrap:anywhere}
+.photo-credit a{color:#36553a;text-decoration:underline}
+.photo-credit.compact{font-size:10px;padding:6px 10px;margin:-7px 0 12px;border-radius:8px}
+.photo-credit.inline-credit{margin:-8px 0 14px;border-radius:8px}
+.photo-credit .temporary-label{font-weight:bold}
 @media(min-width:700px){
 .grid{grid-template-columns:repeat(4,1fr)}
 .hero-body{padding:32px}
 }
-
 @media(max-width:600px){
 main{padding:14px 12px 100px}
 header{padding:12px}
@@ -202,13 +117,11 @@ header{padding:12px}
 .meal>.tag{font-size:10px;padding:5px}
 .day{min-width:37px;font-size:10px;padding:8px 3px}
 }
-
 @media(max-width:400px){
 .meal-photo{width:60px;height:74px}
 h1{font-size:19px}
 .meal>.tag{max-width:52px;text-align:center}
 }
-
 </style>
 </head>
 
@@ -240,7 +153,7 @@ h1{font-size:19px}
 <label for="password">Parolă</label>
 <input id="password" type="password" autocomplete="current-password" required>
 
-<button id="loginButton">Conectează-te</button>
+<button id="loginButton" type="submit">Conectează-te</button>
 </form>
 
 <div id="loginError" class="message hidden"></div>
@@ -260,6 +173,23 @@ h1{font-size:19px}
 <button data-page="shopping"><span>🛒</span>Cumpărături</button>
 <button data-page="profile"><span>👤</span>Profil</button>
 </nav>
+
+<script>
+window.masterchefStarted=false;
+
+setTimeout(function(){
+if(!window.masterchefStarted){
+var el=document.getElementById('loading');
+el.textContent='Aplicația nu a putut fi inițializată. Verifică internetul și actualizează pagina.';
+var b=document.createElement('button');
+b.textContent='Încearcă din nou';
+b.style.display='block';
+b.style.margin='20px auto';
+b.onclick=function(){location.reload();};
+el.appendChild(b);
+}
+},15000);
+</script>
 
 <script type="module">
 
@@ -281,6 +211,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({
 }[c]));
 
 let user=null;
+let familyOwner=null;
 let menus=[];
 let selected=0;
 let meals=[];
@@ -331,7 +262,6 @@ day:'2-digit'
 }).formatToParts(new Date());
 
 const get=k=>p.find(x=>x.type===k).value;
-
 return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
@@ -352,7 +282,6 @@ weekday:'short'
 function weekEnd(v){
 const d=new Date(v+'T12:00:00');
 d.setDate(d.getDate()+4);
-
 return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
@@ -394,79 +323,51 @@ function recipeById(id){
 return recipes.find(x=>x.id===id);
 }
 
-/* ==========================================
-   V5 - SMART FOOD LIBRARY
-   ========================================== */
+/* SMART FOOD LIBRARY */
 
 function photoByRecipe(recipeId){
-
 const recipe=recipeById(recipeId);
 
 return foodImages.find(
 f=>f.id===recipe?.food_image_id&&f.status==='ready'
 );
-
 }
 
 function safeExternalUrl(value,kind){
-
 try{
-
 const u=new URL(value);
 
 if(u.protocol!=='https:'||u.username||u.password||u.port)
 return '';
 
 if(kind==='source'){
-
 if(
 u.hostname!=='commons.wikimedia.org'||
 !u.pathname.startsWith('/wiki/File:')
 )return '';
-
 }
-
 else if(kind==='license'){
-
 if(
 u.hostname!=='creativecommons.org'||
 !/^\/licenses\/(?:by|by-sa)\/(?:2\.0|2\.5|3\.0|4\.0)\/?$/.test(u.pathname)
 )return '';
-
 }
-
 else return '';
 
 return u.href;
-
 }catch(e){
-
 return '';
-
 }
-
 }
 
 function validWikimediaCredit(photo){
-
 if(!photo||photo.source_type!=='wikimedia')
 return false;
 
-const source=safeExternalUrl(
-photo.source_url,'source'
-);
-
-const license=safeExternalUrl(
-photo.license_url,'license'
-);
-
-const author=String(
-photo.author_name||''
-).trim();
-
-const licenseName=String(
-photo.license_name||''
-).trim();
+const source=safeExternalUrl(photo.source_url,'source');
+const license=safeExternalUrl(photo.license_url,'license');
+const author=String(photo.author_name||'').trim();
+const licenseName=String(photo.license_name||'').trim();
 
 const match=licenseName.match(
 /^CC BY(-SA)? (2\.0|2\.5|3\.0|4\.0)$/
@@ -484,11 +385,9 @@ const actualPath=
 new URL(license).pathname.replace(/\/?$/,'/');
 
 return actualPath===expectedPath;
-
 }
 
 function validFoodPhoto(photo){
-
 if(!photo)return false;
 
 const validPath=
@@ -502,15 +401,11 @@ if(photo.source_type==='wikimedia')
 return validWikimediaCredit(photo);
 
 return photo.source_type==='own';
-
 }
 
 function foodPhoto(recipeId,style='meal-photo'){
-
 const recipe=recipeById(recipeId);
-
 const photo=photoByRecipe(recipeId);
-
 const valid=validFoodPhoto(photo);
 
 return `
@@ -525,11 +420,9 @@ decoding="async"
 onerror="this.remove()">
 `:''}
 </span>`;
-
 }
 
 function photoCredit(recipeId,style=''){
-
 const photo=photoByRecipe(recipeId);
 
 if(
@@ -537,43 +430,28 @@ if(
 photo.source_type!=='wikimedia'
 )return '';
 
-const source=safeExternalUrl(
-photo.source_url,'source'
-);
-
-const license=safeExternalUrl(
-photo.license_url,'license'
-);
+const source=safeExternalUrl(photo.source_url,'source');
+const license=safeExternalUrl(photo.license_url,'license');
 
 return `
-
 <div class="photo-credit ${esc(style)}">
-
 <span class="temporary-label">Fotografie temporară.</span>
-
 Foto: ${esc(photo.author_name)}
-
 · <a href="${esc(source)}"
 target="_blank"
 rel="noopener noreferrer">Wikimedia Commons</a>
-
 · <a href="${esc(license)}"
 target="_blank"
 rel="noopener noreferrer">${esc(photo.license_name)}</a>
-
 · Imagine redimensionată și convertită WebP;
 afișare decupată.
-
 </div>`;
-
 }
 
 async function loadFoodImages(uid,ids){
-
 if(!ids.length)return [];
 
 try{
-
 const {data,error}=await db
 .from('food_images')
 .select(`
@@ -592,25 +470,15 @@ license_url
 .in('id',ids);
 
 if(error)throw error;
-
 return data||[];
 
 }catch(e){
-
-console.warn(
-'Biblioteca foto indisponibilă:',
-e.message
-);
-
+console.warn('Biblioteca foto indisponibilă:',e.message);
 return [];
-
+}
 }
 
-}
-
-/* ==========================================
-   MENIU SI ALTERNATIVE
-   ========================================== */
+/* MENIU SI ALTERNATIVE */
 
 function mealAlternatives(id){
 return alternatives
@@ -647,7 +515,6 @@ ${selected>=menus.length-1||saving?'disabled':''}>›</button>
 }
 
 function mealList(){
-
 return meals.length?meals.map(m=>`
 
 <button class="meal" data-meal="${esc(m.id)}">
@@ -681,7 +548,6 @@ ${photoCredit(m.recipe_id,'compact')}
 }
 
 function recipeDetails(r,m){
-
 const ingredients=
 Array.isArray(r?.ingredients)&&r.ingredients.length
 ?r.ingredients
@@ -699,7 +565,6 @@ return `
 </div>
 
 <p>${esc([r?.appliance,r?.cooking_method].filter(Boolean).join(' · ')||m?.cooking_method)}</p>
-
 </div>
 
 <div class="card">
@@ -721,9 +586,7 @@ ${esc(r?.instructions||'Rețeta detaliată nu este încă disponibilă.')}
 </div>`;
 }
 
-/* ==========================================
-   CUMPARATURI
-   ========================================== */
+/* CUMPARATURI */
 
 function acquired(s){
 if(s.acquired_quantity!=null)
@@ -742,7 +605,6 @@ return Math.max(0,Number(s.quantity)-acquired(s));
 }
 
 function shoppingRow(s){
-
 const done=s.purchased||s.already_available;
 const have=acquired(s);
 const left=remaining(s);
@@ -794,9 +656,7 @@ Disponibil, cantitate neprecizată
 </div>`;
 }
 
-/* ==========================================
-   INTERFATA APLICATIEI
-   ========================================== */
+/* INTERFATA APLICATIEI */
 
 function render(){
 
@@ -854,6 +714,7 @@ Vezi rețeta ›
 </div>
 
 <h2>Meniul săptămânii</h2>
+
 ${controls()}
 ${mealList()}
 
@@ -926,6 +787,7 @@ ${canReplace(m)?`
 
 <div class="card">
 <h2>Vrei să mănânci altceva?</h2>
+
 <p class="muted">
 Ai ${mealAlternatives(m.id).length} alternative disponibile.
 Lista de cumpărături se va actualiza automat.
@@ -970,8 +832,11 @@ ${foodPhoto(m.recipe_id,'current-photo')}
 ${photoCredit(m.recipe_id,'inline-credit')}
 
 <div class="eyebrow muted">PREPARATUL ACTUAL</div>
+
 <h2 style="margin-top:12px">${esc(m.dish_name)}</h2>
+
 <p>${esc(m.side_dish)}</p>
+
 <small>
 ${esc(dateLabel(m.meal_date))}
 · ${m.cooked_by==='bunica'?'Bunica':'Familie'}
@@ -1024,7 +889,7 @@ const active=alternativeId===a.recipe_id;
 
 const disliked=preferences.some(p=>
 p.preference_type==='disliked'&&
-p.item_name.toLowerCase()===r.name.toLowerCase()
+String(p.item_name||'').toLowerCase()===String(r.name||'').toLowerCase()
 );
 
 return `
@@ -1153,6 +1018,10 @@ ${controls()}
 <p class="muted">
 ${total-done} produse mai trebuie rezolvate.
 </p>
+
+<button class="secondary full" data-refresh-week="1">
+Actualizează lista
+</button>
 
 </div>
 
@@ -1306,9 +1175,21 @@ c.innerHTML=`
 <h2>Profilul familiei</h2>
 
 <p>${esc(user.email)}</p>
+
+<p>
+<span class="tag">
+${user.id===familyOwner?'Administrator':'Membru al familiei'}
+</span>
+</p>
+
 <p>👨‍👩‍👦 3 persoane</p>
 <p>📅 Meniu de luni până vineri</p>
 <p>👵 Două cine pregătite de bunica</p>
+
+<div class="notice">
+Meniurile, rețetele, cumpărăturile și preferințele
+sunt comune pentru membrii autorizați ai familiei.
+</div>
 
 <div class="actions">
 <button data-page="preferences">
@@ -1324,11 +1205,11 @@ Actualizează datele
 
 <div class="card">
 
-<h3>Masterchef Gică V5</h3>
+<h3>Masterchef Gică V6.1</h3>
 
 <p class="muted">
-Smart Food Library – rețete ilustrate,
-alternative, cumpărături inteligente,
+Family Access & Smart Food Library – acces comun,
+rețete ilustrate, alternative, cumpărături inteligente,
 memorie culinară și bibliotecă foto.
 </p>
 
@@ -1338,7 +1219,7 @@ memorie culinară și bibliotecă foto.
 
 <p>🌐 ${wikiCount} fotografii temporare Wikimedia</p>
 
-<small>Versiunea 5.0</small>
+<small>Versiunea 6.1 – Family Access</small>
 
 </div>`;
 }
@@ -1362,9 +1243,7 @@ Această secțiune va fi disponibilă într-o versiune viitoare.
 
 }
 
-/* ==========================================
-   MEMORIE CULINARA
-   ========================================== */
+/* MEMORIE CULINARA */
 
 async function loadMemory(uid){
 
@@ -1391,15 +1270,13 @@ feedback:f.data||[]
 };
 }
 
-/* ==========================================
-   INCARCARE MENIU
-   ========================================== */
+/* INCARCARE MENIU COMUN */
 
 async function loadWeek(){
 
 const v=++version;
 const m=menus[selected];
-const uid=menus[selected]?.user_id;
+const uid=familyOwner;
 
 meals=[];
 shopping=[];
@@ -1475,8 +1352,6 @@ if(r.error)throw r.error;
 
 recipes=r.data||[];
 
-/* V5 - Incarcarea fotografiilor asociate */
-
 const photoIds=[...new Set(
 recipes.map(r=>r.food_image_id).filter(Boolean)
 )];
@@ -1508,13 +1383,14 @@ render();
 
 }
 
-async function loadData(){
+/* FAMILY ACCESS V6.1 */
 
 async function loadData(){
 
 if(!user)return;
 
 const v=++version;
+const accountId=user.id;
 
 loading=true;
 render();
@@ -1523,11 +1399,15 @@ try{
 
 const {data:uid,error:familyError}=await db.rpc('family_owner');
 
-if(v!==version)return;
+if(v!==version||user?.id!==accountId)return;
 
 if(familyError)throw familyError;
 
-if(!uid)throw new Error('Accesul la datele familiei nu este disponibil.');
+if(!uid)throw new Error(
+'Accesul la datele familiei nu este disponibil.'
+);
+
+familyOwner=uid;
 
 const [r,memory]=await Promise.all([
 
@@ -1540,7 +1420,7 @@ loadMemory(uid)
 
 ]);
 
-if(v!==version)return;
+if(v!==version||user?.id!==accountId)return;
 
 if(r.error)throw r.error;
 
@@ -1565,7 +1445,7 @@ await loadWeek();
 
 if(v===version){
 loading=false;
-message('appError',e.message);
+message('appError',e.message||'Datele familiei nu au putut fi încărcate.');
 render();
 }
 
@@ -1573,13 +1453,11 @@ render();
 
 }
 
-/* ==========================================
-   SCHIMBARE PREPARAT
-   ========================================== */
+/* SCHIMBARE PREPARAT */
 
 async function replaceMeal(){
 
-if(saving||pending.size||!user)return;
+if(saving||pending.size||!user||!familyOwner)return;
 
 const m=currentMeal();
 
@@ -1591,6 +1469,7 @@ const r=recipeById(a?.recipe_id);
 if(!m||!a||!r||!canReplace(m))return;
 
 const uid=user.id;
+const owner=familyOwner;
 const oldDish=m.dish_name;
 const newDish=r.name;
 
@@ -1622,7 +1501,7 @@ if(result.error)throw result.error;
 
 committed=true;
 
-if(user?.id!==uid)return;
+if(user?.id!==uid||familyOwner!==owner)return;
 
 alternativeId=null;
 reason='temporary';
@@ -1630,11 +1509,11 @@ page='recipe';
 
 await loadWeek();
 
-if(user?.id!==uid)return;
+if(user?.id!==uid||familyOwner!==owner)return;
 
-const memory=await loadMemory(uid);
+const memory=await loadMemory(owner);
 
-if(user?.id!==uid)return;
+if(user?.id!==uid||familyOwner!==owner)return;
 
 preferences=memory.preferences;
 feedback=memory.feedback;
@@ -1672,9 +1551,8 @@ message(
 
 }finally{
 
-saving=false;
-
 if(user?.id===uid){
+saving=false;
 render();
 window.scrollTo(0,0);
 }
@@ -1683,39 +1561,16 @@ window.scrollTo(0,0);
 
 }
 
-/* ==========================================
-   AUTENTIFICARE
-   ========================================== */
+/* AUTENTIFICARE SI SECURITATE */
 
-async function setSession(session){
-
-const old=user?.id;
-
-user=session?.user||null;
-
-show('loading',false);
-show('login',!user);
-show('app',!!user);
-show('navigation',!!user);
-show('logout',!!user);
-
-if(user){
-
-if(old!==user.id){
-
-clearMessages();
-page='home';
-
-await loadData();
-
-}
-
-}else{
+function resetData(){
 
 version++;
+familyOwner=null;
 loading=false;
 saving=false;
 menus=[];
+selected=0;
 meals=[];
 shopping=[];
 recipes=[];
@@ -1732,6 +1587,29 @@ reason='temporary';
 
 $('content').replaceChildren();
 
+clearMessages();
+
+}
+
+async function setSession(session){
+
+const old=user?.id;
+const nextUser=session?.user||null;
+
+if(old!==nextUser?.id||!nextUser){
+resetData();
+}
+
+user=nextUser;
+
+show('loading',false);
+show('login',!user);
+show('app',!!user);
+show('navigation',!!user);
+show('logout',!!user);
+
+if(user&&old!==user.id){
+await loadData();
 }
 
 }
@@ -1778,28 +1656,31 @@ $('logout').addEventListener('click',async()=>{
 
 if(saving||pending.size)return;
 
-const {error:err}=await db.auth.signOut();
+try{
 
-if(err){
+const {error:err}=await db.auth.signOut({
+scope:'local'
+});
 
-message('appError',err.message);
-return;
-
-}
+if(err)throw err;
 
 await setSession(null);
 
+}catch(e){
+
+message('appError',e.message);
+
+}
+
 });
 
-/* ==========================================
-   NAVIGARE
-   ========================================== */
+/* NAVIGARE */
 
 document.addEventListener('click',async e=>{
 
 const b=e.target.closest('button');
 
-if(!b||!user||saving||pending.size)return;
+if(!b||!user||saving||pending.size||loading)return;
 
 if(b.dataset.page){
 
@@ -1897,6 +1778,14 @@ await loadWeek();
 
 }
 
+else if(b.dataset.refreshWeek){
+
+clearMessages();
+
+await loadWeek();
+
+}
+
 else if(b.id==='refresh'){
 
 clearMessages();
@@ -1907,15 +1796,13 @@ await loadData();
 
 });
 
-/* ==========================================
-   ACTUALIZARE CUMPARATURI
-   ========================================== */
+/* ACTUALIZARE CUMPARATURI COMUNE */
 
 document.addEventListener('change',async e=>{
 
 const input=e.target;
 
-if(!user||saving)return;
+if(!user||saving||loading)return;
 
 if(input.name==='reason'){
 
@@ -2000,9 +1887,7 @@ if(user?.id===uid)render();
 
 });
 
-/* ==========================================
-   INITIALIZARE APLICATIE
-   ========================================== */
+/* INITIALIZARE APLICATIE */
 
 try{
 
@@ -2010,22 +1895,38 @@ const {data,error:err}=await db.auth.getSession();
 
 if(err)throw err;
 
+window.masterchefStarted=true;
+
 await setSession(data.session);
 
 }catch(e){
 
+window.masterchefStarted=true;
+
 show('loading',false);
 show('login',true);
 
-message('loginError',e.message);
+message(
+'loginError',
+e.message||'Conexiunea nu a putut fi stabilită.'
+);
 
 }
 
 db.auth.onAuthStateChange((event,session)=>{
 
-if(['SIGNED_OUT','SIGNED_IN','TOKEN_REFRESHED'].includes(event)){
+if(['SIGNED_OUT','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED'].includes(event)){
 
-setTimeout(()=>setSession(session),0);
+setTimeout(()=>{
+
+setSession(session).catch(e=>{
+message(
+user?'appError':'loginError',
+e.message||'Sesiunea nu a putut fi actualizată.'
+);
+});
+
+},0);
 
 }
 
