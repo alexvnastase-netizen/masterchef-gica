@@ -34,6 +34,7 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m py_compile scripts/publish_food_image.py
+          python -m py_compile scripts/sync_food_image.py
 
       - name: Download and optimize food image
         run: |
@@ -85,3 +86,12 @@ jobs:
           git push origin HEAD:main
 
           echo "[SUCCESS] Image committed to GitHub"
+
+      - name: Synchronize image with Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
+          SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
+        run: |
+          python scripts/sync_food_image.py
