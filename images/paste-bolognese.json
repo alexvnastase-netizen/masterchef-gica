@@ -1,0 +1,16 @@
+{
+  "dish_name": "Paste bolognese",
+  "dish_key": "paste-bolognese",
+  "image_path": "images/paste-bolognese.webp",
+  "source_type": "wikimedia",
+  "source_title": "File:Spaghetti bolognese with prawns.jpg",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Spaghetti_bolognese_with_prawns.jpg",
+  "author_name": "Qwerty Binary",
+  "license_name": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "search_query": "spaghetti bolognese",
+  "changes": "Resized and converted to WebP",
+  "width": 960,
+  "height": 720,
+  "file_size_bytes": 49784
+}
