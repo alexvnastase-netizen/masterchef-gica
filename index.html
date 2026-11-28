@@ -1399,7 +1399,7 @@ async function loadWeek(){
 
 const v=++version;
 const m=menus[selected];
-const uid=user?.id;
+const uid=menus[selected]?.user_id;
 
 meals=[];
 shopping=[];
@@ -1510,15 +1510,24 @@ render();
 
 async function loadData(){
 
+async function loadData(){
+
 if(!user)return;
 
 const v=++version;
-const uid=user.id;
 
 loading=true;
 render();
 
 try{
+
+const {data:uid,error:familyError}=await db.rpc('family_owner');
+
+if(v!==version)return;
+
+if(familyError)throw familyError;
+
+if(!uid)throw new Error('Accesul la datele familiei nu este disponibil.');
 
 const [r,memory]=await Promise.all([
 
