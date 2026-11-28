@@ -86,7 +86,7 @@ details{margin:12px 0}
 summary{cursor:pointer;font-weight:bold;color:#36553a}
 details .instructions{margin-top:12px}
 
-/* V4 - VISUAL FOOD */
+/* V5 - SMART FOOD LIBRARY */
 
 .food-frame{
 position:relative;
@@ -148,6 +148,40 @@ border-radius:12px;
 margin-bottom:16px;
 }
 
+/* V5 - WIKIMEDIA ATTRIBUTION */
+
+.photo-credit{
+display:block;
+background:#f3eee2;
+color:#52634e;
+font-size:11px;
+font-weight:normal;
+line-height:1.5;
+padding:9px 12px;
+overflow-wrap:anywhere;
+}
+
+.photo-credit a{
+color:#36553a;
+text-decoration:underline;
+}
+
+.photo-credit.compact{
+font-size:10px;
+padding:6px 10px;
+margin:-7px 0 12px;
+border-radius:8px;
+}
+
+.photo-credit.inline-credit{
+margin:-8px 0 14px;
+border-radius:8px;
+}
+
+.photo-credit .temporary-label{
+font-weight:bold;
+}
+
 @media(min-width:700px){
 .grid{grid-template-columns:repeat(4,1fr)}
 .hero-body{padding:32px}
@@ -174,6 +208,7 @@ header{padding:12px}
 h1{font-size:19px}
 .meal>.tag{max-width:52px;text-align:center}
 }
+
 </style>
 </head>
 
@@ -359,17 +394,124 @@ function recipeById(id){
 return recipes.find(x=>x.id===id);
 }
 
-/* V4 - BIBLIOTECA FOTO */
+/* ==========================================
+   V5 - SMART FOOD LIBRARY
+   ========================================== */
 
-function foodPhoto(recipeId,style='meal-photo'){
+function photoByRecipe(recipeId){
+
 const recipe=recipeById(recipeId);
 
-const photo=foodImages.find(
+return foodImages.find(
 f=>f.id===recipe?.food_image_id&&f.status==='ready'
 );
 
-const valid=photo&&
-/^images\/(?:food\/)?[a-z0-9-]+\.webp$/.test(photo.image_path);
+}
+
+function safeExternalUrl(value,kind){
+
+try{
+
+const u=new URL(value);
+
+if(u.protocol!=='https:'||u.username||u.password||u.port)
+return '';
+
+if(kind==='source'){
+
+if(
+u.hostname!=='commons.wikimedia.org'||
+!u.pathname.startsWith('/wiki/File:')
+)return '';
+
+}
+
+else if(kind==='license'){
+
+if(
+u.hostname!=='creativecommons.org'||
+!/^\/licenses\/(?:by|by-sa)\/(?:2\.0|2\.5|3\.0|4\.0)\/?$/.test(u.pathname)
+)return '';
+
+}
+
+else return '';
+
+return u.href;
+
+}catch(e){
+
+return '';
+
+}
+
+}
+
+function validWikimediaCredit(photo){
+
+if(!photo||photo.source_type!=='wikimedia')
+return false;
+
+const source=safeExternalUrl(
+photo.source_url,'source'
+);
+
+const license=safeExternalUrl(
+photo.license_url,'license'
+);
+
+const author=String(
+photo.author_name||''
+).trim();
+
+const licenseName=String(
+photo.license_name||''
+).trim();
+
+const match=licenseName.match(
+/^CC BY(-SA)? (2\.0|2\.5|3\.0|4\.0)$/
+);
+
+if(!source||!license||!author||!match)
+return false;
+
+const expectedPath=
+'/licenses/'+
+(match[1]?'by-sa':'by')+
+'/'+match[2]+'/';
+
+const actualPath=
+new URL(license).pathname.replace(/\/?$/,'/');
+
+return actualPath===expectedPath;
+
+}
+
+function validFoodPhoto(photo){
+
+if(!photo)return false;
+
+const validPath=
+/^images\/(?:(?:food|own)\/)?[a-z0-9-]+\.webp$/.test(
+photo.image_path||''
+);
+
+if(!validPath)return false;
+
+if(photo.source_type==='wikimedia')
+return validWikimediaCredit(photo);
+
+return photo.source_type==='own';
+
+}
+
+function foodPhoto(recipeId,style='meal-photo'){
+
+const recipe=recipeById(recipeId);
+
+const photo=photoByRecipe(recipeId);
+
+const valid=validFoodPhoto(photo);
 
 return `
 <span class="food-frame ${style}">
@@ -383,15 +525,68 @@ decoding="async"
 onerror="this.remove()">
 `:''}
 </span>`;
+
+}
+
+function photoCredit(recipeId,style=''){
+
+const photo=photoByRecipe(recipeId);
+
+if(
+!validFoodPhoto(photo)||
+photo.source_type!=='wikimedia'
+)return '';
+
+const source=safeExternalUrl(
+photo.source_url,'source'
+);
+
+const license=safeExternalUrl(
+photo.license_url,'license'
+);
+
+return `
+
+<div class="photo-credit ${esc(style)}">
+
+<span class="temporary-label">Fotografie temporară.</span>
+
+Foto: ${esc(photo.author_name)}
+
+· <a href="${esc(source)}"
+target="_blank"
+rel="noopener noreferrer">Wikimedia Commons</a>
+
+· <a href="${esc(license)}"
+target="_blank"
+rel="noopener noreferrer">${esc(photo.license_name)}</a>
+
+· Imagine redimensionată și convertită WebP;
+afișare decupată.
+
+</div>`;
+
 }
 
 async function loadFoodImages(uid,ids){
+
 if(!ids.length)return [];
 
 try{
+
 const {data,error}=await db
 .from('food_images')
-.select('id,image_path,alt_text,status')
+.select(`
+id,
+image_path,
+alt_text,
+status,
+source_type,
+source_url,
+author_name,
+license_name,
+license_url
+`)
 .eq('user_id',uid)
 .eq('status','ready')
 .in('id',ids);
@@ -401,10 +596,21 @@ if(error)throw error;
 return data||[];
 
 }catch(e){
-console.warn('Biblioteca foto indisponibilă:',e.message);
+
+console.warn(
+'Biblioteca foto indisponibilă:',
+e.message
+);
+
 return [];
+
 }
+
 }
+
+/* ==========================================
+   MENIU SI ALTERNATIVE
+   ========================================== */
 
 function mealAlternatives(id){
 return alternatives
@@ -469,6 +675,8 @@ ${m.cooked_by==='bunica'?'👵 Bunica':'🏠 Familie'}
 <span aria-hidden="true">›</span>
 </button>
 
+${photoCredit(m.recipe_id,'compact')}
+
 `).join(''):'<div class="empty">Nu există preparate salvate.</div>';
 }
 
@@ -512,6 +720,10 @@ ${esc(r?.instructions||'Rețeta detaliată nu este încă disponibilă.')}
 </div>
 </div>`;
 }
+
+/* ==========================================
+   CUMPARATURI
+   ========================================== */
 
 function acquired(s){
 if(s.acquired_quantity!=null)
@@ -582,6 +794,10 @@ Disponibil, cantitate neprecizată
 </div>`;
 }
 
+/* ==========================================
+   INTERFATA APLICATIEI
+   ========================================== */
+
 function render(){
 
 if(!user)return;
@@ -612,6 +828,8 @@ c.innerHTML=`
 <div class="hero">
 
 ${f?foodPhoto(f.recipe_id,'hero-photo'):''}
+
+${f?photoCredit(f.recipe_id):''}
 
 <div class="hero-body">
 
@@ -690,6 +908,8 @@ c.innerHTML=`
 
 ${foodPhoto(m.recipe_id,'hero-photo')}
 
+${photoCredit(m.recipe_id)}
+
 <div class="hero-body">
 
 <div class="eyebrow">
@@ -746,6 +966,8 @@ ${saving?'disabled':''}>
 <div class="card">
 
 ${foodPhoto(m.recipe_id,'current-photo')}
+
+${photoCredit(m.recipe_id,'inline-credit')}
 
 <div class="eyebrow muted">PREPARATUL ACTUAL</div>
 <h2 style="margin-top:12px">${esc(m.dish_name)}</h2>
@@ -810,6 +1032,8 @@ return `
 <div class="alternative ${active?'selected':''}">
 
 ${foodPhoto(a.recipe_id,'alternative-photo')}
+
+${photoCredit(a.recipe_id,'inline-credit')}
 
 <small>Alternativa ${esc(a.position)}</small>
 
@@ -1067,6 +1291,14 @@ ${esc(new Date(f.created_at).toLocaleDateString('ro-RO'))}
 
 else if(page==='profile'){
 
+const ownCount=foodImages.filter(
+f=>f.source_type==='own'&&validFoodPhoto(f)
+).length;
+
+const wikiCount=foodImages.filter(
+f=>f.source_type==='wikimedia'&&validFoodPhoto(f)
+).length;
+
 c.innerHTML=`
 
 <div class="card">
@@ -1092,16 +1324,21 @@ Actualizează datele
 
 <div class="card">
 
-<h3>Masterchef Gică V4</h3>
+<h3>Masterchef Gică V5</h3>
 
 <p class="muted">
-Visual Food – rețete ilustrate, alternative,
-cumpărături inteligente și memorie culinară.
+Smart Food Library – rețete ilustrate,
+alternative, cumpărături inteligente,
+memorie culinară și bibliotecă foto.
 </p>
 
-<p>📷 ${foodImages.length} fotografii disponibile pentru meniul selectat</p>
+<p>📷 ${ownCount+wikiCount} fotografii disponibile pentru meniul selectat</p>
 
-<small>Versiunea 4.0</small>
+<p>🎨 ${ownCount} fotografii proprii</p>
+
+<p>🌐 ${wikiCount} fotografii temporare Wikimedia</p>
+
+<small>Versiunea 5.0</small>
 
 </div>`;
 }
@@ -1124,6 +1361,10 @@ Această secțiune va fi disponibilă într-o versiune viitoare.
 }
 
 }
+
+/* ==========================================
+   MEMORIE CULINARA
+   ========================================== */
 
 async function loadMemory(uid){
 
@@ -1149,6 +1390,10 @@ preferences:p.data||[],
 feedback:f.data||[]
 };
 }
+
+/* ==========================================
+   INCARCARE MENIU
+   ========================================== */
 
 async function loadWeek(){
 
@@ -1230,7 +1475,7 @@ if(r.error)throw r.error;
 
 recipes=r.data||[];
 
-/* V4 - Încărcarea fotografiilor asociate */
+/* V5 - Incarcarea fotografiilor asociate */
 
 const photoIds=[...new Set(
 recipes.map(r=>r.food_image_id).filter(Boolean)
@@ -1318,6 +1563,10 @@ render();
 }
 
 }
+
+/* ==========================================
+   SCHIMBARE PREPARAT
+   ========================================== */
 
 async function replaceMeal(){
 
@@ -1425,6 +1674,10 @@ window.scrollTo(0,0);
 
 }
 
+/* ==========================================
+   AUTENTIFICARE
+   ========================================== */
+
 async function setSession(session){
 
 const old=user?.id;
@@ -1528,6 +1781,10 @@ return;
 await setSession(null);
 
 });
+
+/* ==========================================
+   NAVIGARE
+   ========================================== */
 
 document.addEventListener('click',async e=>{
 
@@ -1641,6 +1898,10 @@ await loadData();
 
 });
 
+/* ==========================================
+   ACTUALIZARE CUMPARATURI
+   ========================================== */
+
 document.addEventListener('change',async e=>{
 
 const input=e.target;
@@ -1729,6 +1990,10 @@ if(user?.id===uid)render();
 }
 
 });
+
+/* ==========================================
+   INITIALIZARE APLICATIE
+   ========================================== */
 
 try{
 
