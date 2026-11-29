@@ -1946,16 +1946,20 @@ if(user?.id===uid)render();
 
 /* SMART NOTIFICATION NAVIGATION */
 
+
 const notificationPages = [
   'home',
   'menu',
   'shopping',
   'profile',
   'inventory',
-  'preferences'
+  'preferences',
+  'notifications'
 ];
+;
 
 let pendingNotificationPage = null;
+
 
 
 function openNotificationPage(target) {
@@ -1976,6 +1980,20 @@ function openNotificationPage(target) {
 
   pendingNotificationPage = null;
 
+
+  // Deschidere directa a centrului de notificari
+
+  if (target === 'notifications') {
+
+    notificationCenter.open();
+
+    return;
+
+  }
+
+
+  // Navigare normala catre paginile aplicatiei
+
   notificationCenter.close();
 
   clearMessages();
@@ -1987,6 +2005,7 @@ function openNotificationPage(target) {
   window.scrollTo(0, 0);
 
 }
+
 
 
 window.addEventListener(
