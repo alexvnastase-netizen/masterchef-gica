@@ -199,13 +199,15 @@ el.appendChild(b);
 <script type="module">
 
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
-
+import {initNotifications} from './notifications.js';
 const db=createClient(
 'https://jgadxdzazgdoakdojgya.supabase.co',
 'sb_publishable_v5418Dd66__HoHdivOfAqQ_qDNjbh0o'
 );
 
 const $=id=>document.getElementById(id);
+
+const notificationCenter=initNotifications(db);
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({
 '&':'&amp;',
@@ -1210,7 +1212,7 @@ Actualizează datele
 
 <div class="card">
 
-<h3>Masterchef Gică V6.2</h3>
+<h3>Masterchef Gică V6.3</h3>
 
 <p class="muted">
 Family Access & Smart Food Library – acces comun,
@@ -1224,7 +1226,7 @@ memorie culinară și bibliotecă foto.
 
 <p>🌐 ${wikiCount} fotografii temporare Wikimedia</p>
 
-<small>Versiunea 6.2 – Easy Access & Family Access</small>
+<small>Versiunea 6.3 – Family Notification Center</small>
 </div>`;
 }
 
@@ -1605,6 +1607,10 @@ resetData();
 }
 
 user=nextUser;
+
+notificationCenter.setAccount(user).catch(error=>{
+console.warn('Notification Center:',error.message);
+});
 
 show('loading',false);
 show('login',!user);
