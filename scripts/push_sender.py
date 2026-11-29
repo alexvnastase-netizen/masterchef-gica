@@ -269,6 +269,65 @@ def get_devices(config, session, token):
 # VALIDARE ABONAMENTE PUSH
 # ==========================================
 
+def create_test_notifications(config, session, token):
+
+    run_id = required_env("GITHUB_RUN_ID")
+
+    if not run_id.isascii() or not run_id.isdigit():
+
+        raise RuntimeError(
+            "Identificator GitHub Run invalid."
+        )
+
+    event_key = f"push_test_{run_id}"
+
+    response = session.post(
+
+        config["supabase_url"]
+        + "/rest/v1/rpc/bot_create_push_test",
+
+        headers={
+            "apikey": config["supabase_key"],
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+
+        json={
+            "p_event_key": event_key
+        },
+
+        timeout=TIMEOUT
+
+    )
+
+    if response.status_code != 200:
+
+        raise RuntimeError(
+            f"Salvare notificari esuata: HTTP {response.status_code}"
+        )
+
+    data = response.json()
+
+    if not isinstance(data, list) or len(data) != 1:
+
+        raise RuntimeError(
+            "Raspuns invalid Notification Sync."
+        )
+
+    created = data[0].get("created_count")
+
+    if type(created) is not int or not 0 <= created <= 2:
+
+        raise RuntimeError(
+            "Numar invalid de notificari create."
+        )
+
+    print(f"[OK] Notificari salvate: {created}")
+
+    return created
+
+
+
 def validate_device(device):
 
     try:
@@ -545,9 +604,31 @@ def main():
 
             return 0
 
+       
+        created = create_test_notifications(
+            config,
+            session,
+            token
+        )
+
+        if created == 0:
+
+            print(
+                "[INFO] Nicio notificare noua. Expediere anulata."
+            )
+
+            return 0
+
+        if created != 2:
+
+            raise RuntimeError(
+                "Testul necesita doua conturi eligibile."
+            )
+
         success = 0
         failed = 0
         expired = 0
+
 
         for device in valid_devices:
 
@@ -568,7 +649,8 @@ def main():
                 failed += 1
 
         print("=" * 50)
-        print("REZULTAT EXPEDIERE")
+                print("REZULTAT NOTIFICATION SYNC")
+        print(f"Notificari salvate: {created}")
         print(f"Dispozitive: {len(valid_devices)}")
         print(f"Acceptate: {success}")
         print(f"Esuate: {failed}")
