@@ -1,0 +1,97 @@
+
+name: Masterchef Gica V6.3 - Web Push Notifications
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Mod de functionare"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - send-test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: masterchef-web-push
+  cancel-in-progress: false
+
+jobs:
+
+  web-push:
+
+    name: Secure Web Push Engine
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Web Push dependencies
+        run: |
+          python -m pip install \
+            requests==2.32.5 \
+            pywebpush==2.0.3 \
+            cryptography==46.0.3
+
+          python -m pip check
+
+      - name: Validate Python engine
+        run: |
+          test -s scripts/push_sender.py
+          python -m py_compile scripts/push_sender.py
+
+      - name: Validate execution mode
+        env:
+          PUSH_MODE: ${{ inputs.mode }}
+        run: |
+          case "$PUSH_MODE" in
+            dry-run|send-test)
+              echo "Execution mode validated"
+              ;;
+            *)
+              echo "Invalid execution mode"
+              exit 1
+              ;;
+          esac
+
+      - name: Run Web Push Engine
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
+          SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
+
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+
+          PUSH_MODE: ${{ inputs.mode }}
+
+        run: |
+          if [ "$PUSH_MODE" = "send-test" ]; then
+
+            python scripts/push_sender.py --send
+
+          elif [ "$PUSH_MODE" = "dry-run" ]; then
+
+            python scripts/push_sender.py
+
+          else
+
+            exit 1
+
+          fi
