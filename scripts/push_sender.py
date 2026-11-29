@@ -411,7 +411,7 @@ def send_notification(
 
         "type": "system",
 
-        "target_page": "home",
+        "target_page": "notifications",
 
     }
 
