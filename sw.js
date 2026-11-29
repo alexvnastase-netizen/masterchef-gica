@@ -1,6 +1,6 @@
 
-const APP_VERSION = "6.3.7";
-const CACHE_NAME = "masterchef-gica-v6-3-7";
+const APP_VERSION = "6.3.8";
+const CACHE_NAME = "masterchef-gica-v6-3-8";
 
 const APP_URL = new URL("./", self.registration.scope).href;
 
