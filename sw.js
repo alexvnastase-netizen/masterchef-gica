@@ -1,7 +1,6 @@
 
-const APP_VERSION = "6.3.4";
-
-const CACHE_NAME = "masterchef-gica-v6-3-4";
+const APP_VERSION = "6.3.6";
+const CACHE_NAME = "masterchef-gica-v6-3-6";
 
 const APP_URL = new URL("./", self.registration.scope).href;
 
@@ -207,6 +206,10 @@ self.addEventListener("fetch", (event) => {
 // ==========================================
 
 function safePage(value) {
+
+  if (value === "notifications") {
+    return "notifications";
+  }
 
   return ALLOWED_PAGES.includes(value)
     ? value
