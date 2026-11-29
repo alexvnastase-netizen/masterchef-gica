@@ -1227,7 +1227,7 @@ memorie culinară și bibliotecă foto.
 
 <p>🌐 ${wikiCount} fotografii temporare Wikimedia</p>
 
-<small>Versiunea 6.3 – Family Notification Center</small>
+<small>Versiunea 6.3.5 – Smart Update & Web Push</small>
 </div>`;
 }
 
@@ -1944,6 +1944,100 @@ if(user?.id===uid)render();
 
 });
 
+/* SMART NOTIFICATION NAVIGATION */
+
+const notificationPages = [
+  'home',
+  'menu',
+  'shopping',
+  'profile',
+  'inventory',
+  'preferences'
+];
+
+let pendingNotificationPage = null;
+
+
+function openNotificationPage(target) {
+
+  if (!notificationPages.includes(target)) {
+
+    return;
+
+  }
+
+  if (!user || loading || saving || pending.size) {
+
+    pendingNotificationPage = target;
+
+    return;
+
+  }
+
+  pendingNotificationPage = null;
+
+  notificationCenter.close();
+
+  clearMessages();
+
+  page = target;
+
+  render();
+
+  window.scrollTo(0, 0);
+
+}
+
+
+window.addEventListener(
+  'masterchef-open-page',
+  function (event) {
+
+    openNotificationPage(event.detail?.page);
+
+  }
+);
+
+
+const notificationUrl = new URL(window.location.href);
+
+const notificationTarget =
+  notificationUrl.searchParams.get('page');
+
+
+if (notificationPages.includes(notificationTarget)) {
+
+  pendingNotificationPage = notificationTarget;
+
+  notificationUrl.searchParams.delete('page');
+
+  window.history.replaceState(
+    null,
+    '',
+    notificationUrl.href
+  );
+
+}
+
+
+setInterval(function () {
+
+  if (
+    pendingNotificationPage &&
+    user &&
+    !loading &&
+    !saving &&
+    !pending.size
+  ) {
+
+    openNotificationPage(pendingNotificationPage);
+
+  }
+
+}, 1000);
+
+
+
 /* INITIALIZARE APLICATIE */
 
 try{
@@ -1990,18 +2084,211 @@ e.message||'Sesiunea nu a putut fi actualizată.'
 });
 
 </script>
+
 <script>
+
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js', {
-      scope: './'
-    }).then(function (registration) {
+
+  let registration = null;
+  let updateAvailable = false;
+
+  function showUpdateBanner() {
+
+    if (document.getElementById('mc-update-banner')) {
+      return;
+    }
+
+    const banner = document.createElement('div');
+
+    banner.id = 'mc-update-banner';
+
+    banner.style.cssText = `
+      position:fixed;
+      bottom:85px;
+      left:12px;
+      right:12px;
+      max-width:600px;
+      margin:auto;
+      padding:16px;
+      border-radius:16px;
+      background:#36553a;
+      color:white;
+      box-shadow:0 5px 25px rgba(0,0,0,.20);
+      z-index:10000;
+    `;
+
+    banner.innerHTML = `
+      <strong>🔄 Masterchef Gică – actualizare disponibilă</strong>
+
+      <p style="font-size:14px;margin:8px 0 12px">
+        Salvează eventualele modificări înainte de actualizare.
+      </p>
+
+      <button id="mc-update-now"
+        style="background:white;color:#36553a;width:100%">
+        Actualizează aplicația
+      </button>
+
+      <button id="mc-update-later"
+        style="background:transparent;color:white;width:100%">
+        Mai târziu
+      </button>
+    `;
+
+    document.body.appendChild(banner);
+
+    document.getElementById('mc-update-now')
+      .addEventListener('click', function () {
+
+        const url = new URL(window.location.href);
+
+        url.searchParams.set(
+          'v',
+          String(Date.now())
+        );
+
+        window.location.replace(url.href);
+
+      });
+
+    document.getElementById('mc-update-later')
+      .addEventListener('click', function () {
+
+        banner.remove();
+
+      });
+
+  }
+
+
+  function notifyUpdate() {
+
+    if (updateAvailable) return;
+
+    updateAvailable = true;
+
+    showUpdateBanner();
+
+  }
+
+
+  navigator.serviceWorker.addEventListener(
+    'controllerchange',
+    function () {
+
+      notifyUpdate();
+
+    }
+  );
+
+
+  navigator.serviceWorker.addEventListener(
+    'message',
+    function (event) {
+
+      const data = event.data;
+
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'MASTERCHEF_UPDATE') {
+
+        notifyUpdate();
+
+      }
+
+      if (data.type === 'MASTERCHEF_OPEN_PAGE') {
+
+        window.dispatchEvent(
+          new CustomEvent('masterchef-open-page', {
+            detail: {
+              page: data.page
+            }
+          })
+        );
+
+      }
+
+    }
+  );
+
+
+  async function checkForUpdates() {
+
+    if (!registration || !navigator.onLine) return;
+
+    try {
+
+      await registration.update();
+
+    } catch (error) {
+
+      console.warn('Masterchef Update indisponibil');
+
+    }
+
+  }
+
+
+  async function initializePWA() {
+
+    try {
+
+      registration =
+        await navigator.serviceWorker.register(
+          './sw.js',
+          {
+            scope: './',
+            updateViaCache: 'none'
+          }
+        );
+
+      await checkForUpdates();
+
       console.log('Masterchef Gica PWA:', registration.scope);
-    }).catch(function (error) {
+
+    } catch (error) {
+
       console.warn('Service Worker:', error);
-    });
-  });
+
+    }
+
+  }
+
+
+  window.addEventListener('load', initializePWA);
+
+
+  document.addEventListener(
+    'visibilitychange',
+    function () {
+
+      if (document.visibilityState === 'visible') {
+
+        checkForUpdates();
+
+      }
+
+    }
+  );
+
+
+  window.addEventListener('online', checkForUpdates);
+
+
+  setInterval(function () {
+
+    if (document.visibilityState === 'visible') {
+
+      checkForUpdates();
+
+    }
+
+  }, 300000);
+
 }
+
+</script>
+
 </script>
 </body>
 </html>
