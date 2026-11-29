@@ -1,5 +1,4 @@
-
-name: Masterchef Gica V5 - Smart Food Library
+name: Masterchef Gica V6.2 - Smart Food Library & PWA
 
 on:
   workflow_dispatch:
@@ -13,6 +12,10 @@ on:
     paths:
       - 'index.html'
       - 'images/**'
+      - 'manifest.json'
+      - 'sw.js'
+      - 'icons/**'
+      - '.github/workflows/publish-food-image.yml'
 
 permissions:
   contents: write
@@ -83,15 +86,76 @@ jobs:
             git push origin HEAD:main
           fi
 
+      - name: Validate PWA files
+        run: |
+          test -s index.html
+          test -s manifest.json
+          test -s sw.js
+          test -s icons/icon-192.png
+          test -s icons/icon-512.png
+          test -s icons/apple-touch-icon.png
+
+          python -m json.tool manifest.json > /dev/null
+
+          node --check sw.js
+
+          python - <<'PY'
+          from PIL import Image
+
+          icons = {
+              "icons/icon-192.png": (192, 192),
+              "icons/icon-512.png": (512, 512),
+              "icons/apple-touch-icon.png": (180, 180),
+          }
+
+          for path, expected_size in icons.items():
+              with Image.open(path) as image:
+                  if image.format != "PNG":
+                      raise ValueError(f"{path}: invalid format")
+
+                  if image.size != expected_size:
+                      raise ValueError(
+                          f"{path}: expected {expected_size}, got {image.size}"
+                      )
+
+                  image.verify()
+
+              print(f"[OK] {path}: {expected_size}")
+
+          print("[SUCCESS] PWA files validated")
+          PY
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Prepare website
         run: |
           mkdir -p _site
+
           cp index.html _site/
+          cp manifest.json _site/
+          cp sw.js _site/
+
           cp -R images _site/
+          cp -R icons _site/
+
           rm -rf _site/images/pending
+
+          echo "[OK] Website prepared"
+          echo "[OK] Manifest included"
+          echo "[OK] Service Worker included"
+          echo "[OK] Android and iPhone icons included"
+
+      - name: Verify website structure
+        run: |
+          test -s _site/index.html
+          test -s _site/manifest.json
+          test -s _site/sw.js
+          test -s _site/icons/icon-192.png
+          test -s _site/icons/icon-512.png
+          test -s _site/icons/apple-touch-icon.png
+
+          echo "[SUCCESS] Website and PWA ready for deployment"
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
