@@ -1,4 +1,4 @@
-name: Masterchef Gica V6.2 - Smart Food Library & PWA
+name: Masterchef Gica V6.3 - Smart Food Library & Notification Center
 
 on:
   workflow_dispatch:
@@ -11,6 +11,7 @@ on:
       - main
     paths:
       - 'index.html'
+      - 'notifications.js'
       - 'images/**'
       - 'manifest.json'
       - 'sw.js'
@@ -86,9 +87,10 @@ jobs:
             git push origin HEAD:main
           fi
 
-      - name: Validate PWA files
+      - name: Validate PWA and Notification Center files
         run: |
           test -s index.html
+          test -s notifications.js
           test -s manifest.json
           test -s sw.js
           test -s icons/icon-192.png
@@ -98,6 +100,10 @@ jobs:
           python -m json.tool manifest.json > /dev/null
 
           node --check sw.js
+
+          node --input-type=module --check < notifications.js
+
+          echo "[OK] Notification Center JavaScript syntax validated"
 
           python - <<'PY'
           from PIL import Image
@@ -125,6 +131,40 @@ jobs:
           print("[SUCCESS] PWA files validated")
           PY
 
+      - name: Validate Notification Center integration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          js = Path("notifications.js").read_text(encoding="utf-8")
+
+          checks = {
+              "Notification module imported":
+                  "./notifications.js" in html,
+
+              "Notification Center initialized":
+                  "initNotifications(db)" in html,
+
+              "Notification account connected":
+                  "notificationCenter.setAccount(user)" in html,
+
+              "Notification module exported":
+                  "export function initNotifications" in js,
+
+              "Version V6.3":
+                  "Masterchef Gică V6.3" in html,
+          }
+
+          for name, passed in checks.items():
+              if not passed:
+                  raise ValueError(f"[ERROR] {name}")
+
+              print(f"[OK] {name}")
+
+          print("[SUCCESS] Notification Center integration validated")
+          PY
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
@@ -133,6 +173,7 @@ jobs:
           mkdir -p _site
 
           cp index.html _site/
+          cp notifications.js _site/
           cp manifest.json _site/
           cp sw.js _site/
 
@@ -142,6 +183,7 @@ jobs:
           rm -rf _site/images/pending
 
           echo "[OK] Website prepared"
+          echo "[OK] Notification Center included"
           echo "[OK] Manifest included"
           echo "[OK] Service Worker included"
           echo "[OK] Android and iPhone icons included"
@@ -149,13 +191,16 @@ jobs:
       - name: Verify website structure
         run: |
           test -s _site/index.html
+          test -s _site/notifications.js
           test -s _site/manifest.json
           test -s _site/sw.js
           test -s _site/icons/icon-192.png
           test -s _site/icons/icon-512.png
           test -s _site/icons/apple-touch-icon.png
 
-          echo "[SUCCESS] Website and PWA ready for deployment"
+          cmp notifications.js _site/notifications.js
+
+          echo "[SUCCESS] Website, PWA and Notification Center ready for deployment"
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
