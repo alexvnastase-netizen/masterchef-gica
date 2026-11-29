@@ -1,4 +1,5 @@
-name: Masterchef Gica V6.3 - Smart Food Library & Notification Center
+
+name: Masterchef Gica V6.3 - Smart Food Library & Web Push
 
 on:
   workflow_dispatch:
@@ -12,6 +13,7 @@ on:
     paths:
       - 'index.html'
       - 'notifications.js'
+      - 'push.js'
       - 'images/**'
       - 'manifest.json'
       - 'sw.js'
@@ -91,6 +93,7 @@ jobs:
         run: |
           test -s index.html
           test -s notifications.js
+          test -s push.js
           test -s manifest.json
           test -s sw.js
           test -s icons/icon-192.png
@@ -103,7 +106,10 @@ jobs:
 
           node --input-type=module --check < notifications.js
 
+          node --input-type=module --check < push.js
+
           echo "[OK] Notification Center JavaScript syntax validated"
+          echo "[OK] Web Push JavaScript syntax validated"
 
           python - <<'PY'
           from PIL import Image
@@ -138,6 +144,7 @@ jobs:
 
           html = Path("index.html").read_text(encoding="utf-8")
           js = Path("notifications.js").read_text(encoding="utf-8")
+          push = Path("push.js").read_text(encoding="utf-8")
 
           checks = {
               "Notification module imported":
@@ -154,6 +161,25 @@ jobs:
 
               "Version V6.3":
                   "Masterchef Gică V6.3" in html,
+
+              "Web Push module exported":
+                  "export function initPush" in push,
+
+              "VAPID public key configured":
+                  "VAPID_PUBLIC_KEY" in push,
+
+              "Push subscription database connected":
+                  "push_subscriptions" in push,
+
+              "Push subscription registration":
+                  "pushManager.subscribe" in push,
+
+              "Push subscription removal":
+                  ".unsubscribe()" in push,
+
+              "No PEM private key in Web Push module":
+                  "-----BEGIN PRIVATE KEY-----" not in push
+                  and "-----BEGIN EC PRIVATE KEY-----" not in push,
           }
 
           for name, passed in checks.items():
@@ -163,6 +189,7 @@ jobs:
               print(f"[OK] {name}")
 
           print("[SUCCESS] Notification Center integration validated")
+          print("[SUCCESS] Web Push module validated")
           PY
 
       - name: Configure GitHub Pages
@@ -174,6 +201,7 @@ jobs:
 
           cp index.html _site/
           cp notifications.js _site/
+          cp push.js _site/
           cp manifest.json _site/
           cp sw.js _site/
 
@@ -184,6 +212,7 @@ jobs:
 
           echo "[OK] Website prepared"
           echo "[OK] Notification Center included"
+          echo "[OK] Web Push module included"
           echo "[OK] Manifest included"
           echo "[OK] Service Worker included"
           echo "[OK] Android and iPhone icons included"
@@ -192,6 +221,7 @@ jobs:
         run: |
           test -s _site/index.html
           test -s _site/notifications.js
+          test -s _site/push.js
           test -s _site/manifest.json
           test -s _site/sw.js
           test -s _site/icons/icon-192.png
@@ -200,7 +230,9 @@ jobs:
 
           cmp notifications.js _site/notifications.js
 
-          echo "[SUCCESS] Website, PWA and Notification Center ready for deployment"
+          cmp push.js _site/push.js
+
+          echo "[SUCCESS] Website, PWA, Notification Center and Web Push ready for deployment"
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
