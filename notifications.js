@@ -24,6 +24,7 @@ export function initNotifications(db) {
   let generation = 0;
   let busy = false;
   let opened = false;
+  let currentMode = 'list';
   let errorMessage = '';
 
   const types = {
@@ -311,8 +312,9 @@ export function initNotifications(db) {
     updateBadge();
   }
 
-  function close() {
+    function close() {
     opened = false;
+    currentMode = 'list';
     overlay.classList.add('hidden');
     $('mc-notification-content').replaceChildren();
   }
@@ -336,8 +338,10 @@ export function initNotifications(db) {
     errorMessage = message;
   }
 
-  function render(mode = 'list') {
+    function render(mode = currentMode) {
     if (!opened || !account) return;
+
+    currentMode = mode;
 
     const content = $('mc-notification-content');
 
@@ -908,17 +912,28 @@ export function initNotifications(db) {
     }
   }
 
-  bell.addEventListener('click', async () => {
-    if (!account) return;
+  
+  async function open() {
+
+    if (!account) return false;
 
     opened = true;
+    currentMode = 'list';
 
     overlay.classList.remove('hidden');
 
-    render();
+    render('list');
 
     await refresh();
+
+    return true;
+
+  }
+
+  bell.addEventListener('click', () => {
+    open();
   });
+
 
   overlay.addEventListener('click', async event => {
     if (event.target === overlay) {
@@ -980,9 +995,9 @@ export function initNotifications(db) {
 
     }
 
-    else if (action === 'list') {
+      else if (action === 'list') {
       errorMessage = '';
-      render();
+      render('list');
     }
 
     else if (action === 'open') {
@@ -1071,32 +1086,86 @@ export function initNotifications(db) {
     }
   }
 
+  
+  // SMART NOTIFICATION REFRESH
+
+  function syncNotifications() {
+
+    if (!account || busy) return;
+
+    if (!navigator.onLine) return;
+
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+
+    if (opened && currentMode === 'settings') {
+      return;
+    }
+
+    refresh();
+
+  }
+
+
+  // Sincronizare la revenirea in aplicatie
+
   document.addEventListener(
     'visibilitychange',
     () => {
-      if (
-        document.visibilityState === 'visible' &&
-        account &&
-        !opened
-      ) {
-        refresh();
+
+      if (document.visibilityState === 'visible') {
+        syncNotifications();
       }
+
     }
   );
 
-  setInterval(() => {
-    if (
-      account &&
-      document.visibilityState === 'visible' &&
-      !opened
-    ) {
-      refresh();
-    }
-  }, 60000);
+
+  // Sincronizare la revenirea in fereastra
+
+  window.addEventListener(
+    'focus',
+    syncNotifications
+  );
+
+
+  // Sincronizare dupa reconectarea la internet
+
+  window.addEventListener(
+    'online',
+    syncNotifications
+  );
+
+
+  // Sincronizare la restaurarea paginii
+
+  window.addEventListener(
+    'pageshow',
+    syncNotifications
+  );
+
+
+  // Verificare automata la fiecare 30 secunde
+
+  setInterval(
+    syncNotifications,
+    30000
+  );
+
+
+  // API public Notification Center
 
   return {
+
     setAccount,
+
     refresh,
+
+    open,
+
     close
+
   };
+
 }
