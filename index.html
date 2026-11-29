@@ -6,7 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#36553a">
 <title>Masterchef Gică</title>
-<style>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Masterchef Gică"><style>
 *{box-sizing:border-box}
 body{margin:0;background:#faf7f0;color:#25372a;font:16px Arial,sans-serif}
 button,input,select,textarea{font:inherit}
@@ -1205,7 +1210,7 @@ Actualizează datele
 
 <div class="card">
 
-<h3>Masterchef Gică V6.1</h3>
+<h3>Masterchef Gică V6.2</h3>
 
 <p class="muted">
 Family Access & Smart Food Library – acces comun,
@@ -1219,8 +1224,7 @@ memorie culinară și bibliotecă foto.
 
 <p>🌐 ${wikiCount} fotografii temporare Wikimedia</p>
 
-<small>Versiunea 6.1 – Family Access</small>
-
+<small>Versiunea 6.2 – Easy Access & Family Access</small>
 </div>`;
 }
 
@@ -1932,6 +1936,19 @@ e.message||'Sesiunea nu a putut fi actualizată.'
 
 });
 
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js', {
+      scope: './'
+    }).then(function (registration) {
+      console.log('Masterchef Gica PWA:', registration.scope);
+    }).catch(function (error) {
+      console.warn('Service Worker:', error);
+    });
+  });
+}
 </script>
 </body>
 </html>
