@@ -200,6 +200,7 @@ el.appendChild(b);
 
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {initNotifications} from './notifications.js';
+import {initPush} from './push.js';
 const db=createClient(
 'https://jgadxdzazgdoakdojgya.supabase.co',
 'sb_publishable_v5418Dd66__HoHdivOfAqQ_qDNjbh0o'
@@ -208,7 +209,7 @@ const db=createClient(
 const $=id=>document.getElementById(id);
 
 const notificationCenter=initNotifications(db);
-
+const pushEngine=initPush(db);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({
 '&':'&amp;',
 '<':'&lt;',
@@ -1664,9 +1665,48 @@ $('loginButton').disabled=false;
 
 $('logout').addEventListener('click',async()=>{
 
-if(saving||pending.size)return;
+if(saving||pending.size||!user)return;
+
+const uid=user.id;
+
+$('logout').disabled=true;
 
 try{
+
+if('serviceWorker' in navigator){
+
+const registration=
+await navigator.serviceWorker.getRegistration();
+
+if(registration?.active){
+
+const subscription=
+await registration.pushManager.getSubscription();
+
+if(subscription){
+
+await pushEngine.disable(uid);
+
+const remaining=
+await registration.pushManager.getSubscription();
+
+if(remaining){
+
+const removed=await remaining.unsubscribe();
+
+if(!removed){
+throw new Error(
+'Abonamentul Push nu a putut fi eliminat.'
+);
+}
+
+}
+
+}
+
+}
+
+}
 
 const {error:err}=await db.auth.signOut({
 scope:'local'
@@ -1678,7 +1718,14 @@ await setSession(null);
 
 }catch(e){
 
-message('appError',e.message);
+message(
+'appError',
+'Deconectarea nu a putut fi finalizată: '+e.message
+);
+
+}finally{
+
+$('logout').disabled=false;
 
 }
 
