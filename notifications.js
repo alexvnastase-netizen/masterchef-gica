@@ -1,4 +1,10 @@
+import {initPush} from './push.js';
+
 export function initNotifications(db) {
+
+  const pushEngine = initPush(db);
+
+  let pushStatus = null;
   const $ = id => document.getElementById(id);
 
   const esc = value => String(value ?? '').replace(
@@ -295,6 +301,7 @@ export function initNotifications(db) {
   }
 
   function reset() {
+    pushStatus = null;
     generation++;
     notifications = [];
     preferences = null;
@@ -382,16 +389,64 @@ export function initNotifications(db) {
 
         <div class="card">
 
-          <h3>📱 Notificări Push</h3>
+                   <h3>📱 Notificări Push</h3>
 
           <p class="muted">
-            Disponibile într-o etapă următoare.
+            Configurează notificările pentru acest
+            telefon sau calculator.
           </p>
 
-          <label class="mc-notification-setting">
-            <span>Activează Push</span>
-            <input type="checkbox" disabled>
-          </label>
+          <div class="notice">
+
+            <strong>
+              ${esc(pushEngine.getDeviceName())}
+            </strong>
+
+            <p>
+              ${esc(
+                pushStatus?.message ||
+                'Se verifică starea dispozitivului...'
+              )}
+            </p>
+
+            ${pushStatus?.active ? `
+              <strong class="green">
+                ✓ Notificări activate
+              </strong>
+            ` : ''}
+
+          </div>
+
+          ${pushStatus?.supported ? `
+
+            <button
+              class="full ${pushStatus.active ? 'secondary' : ''}"
+              data-mc-action="${pushStatus.active ? 'push-disable' : 'push-enable'}"
+              ${busy || !preferences ? 'disabled' : ''}
+            >
+              ${busy
+                ? 'Se procesează...'
+                : pushStatus.active
+                  ? 'Dezactivează notificările pe acest dispozitiv'
+                  : 'Activează notificările pe acest dispozitiv'
+              }
+            </button>
+
+          ` : ''}
+
+          <p class="muted" style="font-size:12px">
+            Setarea este individuală pentru fiecare
+            dispozitiv. Expedierea automată va fi
+            disponibilă după configurarea serviciului Push.
+          </p>
+
+          <button
+            class="secondary full"
+            data-mc-action="push-refresh"
+            ${busy ? 'disabled' : ''}
+          >
+            Actualizează starea dispozitivului
+          </button>
 
           <h3 style="margin-top:20px">
             ✉️ Notificări prin e-mail
@@ -641,7 +696,168 @@ export function initNotifications(db) {
 
     }
   }
+  async function refreshPushStatus() {
 
+    if (!account || busy) return;
+
+    const uid = account.id;
+    const currentGeneration = generation;
+
+    busy = true;
+    pushStatus = null;
+    errorMessage = '';
+
+    render('settings');
+
+    try {
+
+      const status = await pushEngine.getStatus(uid);
+
+      if (
+        generation !== currentGeneration ||
+        account?.id !== uid
+      ) return;
+
+      pushStatus = status;
+
+    } catch (error) {
+
+      if (generation === currentGeneration) {
+
+        pushStatus = null;
+
+        showError(
+          'Starea notificărilor Push nu a putut fi verificată.'
+        );
+
+      }
+
+    } finally {
+
+      if (generation === currentGeneration) {
+
+        busy = false;
+        render('settings');
+
+      }
+
+    }
+
+  }
+
+
+  async function changePushStatus(enable) {
+
+    if (!account || busy || !preferences) return;
+
+    const uid = account.id;
+    const currentGeneration = generation;
+
+    const logoutButton = $('logout');
+    const previousLogoutState = logoutButton?.disabled;
+
+    busy = true;
+    errorMessage = '';
+
+    if (logoutButton) {
+      logoutButton.disabled = true;
+    }
+
+    render('settings');
+
+    try {
+
+      if (enable) {
+
+        await pushEngine.enable(uid);
+
+      } else {
+
+        await pushEngine.disable(uid);
+
+      }
+
+    } catch (error) {
+
+      if (generation === currentGeneration) {
+
+        showError(
+          enable
+            ? 'Activarea Push nu a putut fi finalizată. Verifică permisiunile dispozitivului.'
+            : 'Dezactivarea Push nu a putut fi finalizată.'
+        );
+
+      }
+
+    } finally {
+
+      if (
+        generation === currentGeneration &&
+        account?.id === uid
+      ) {
+
+        try {
+
+          const [status, result] = await Promise.all([
+
+            pushEngine.getStatus(uid),
+
+            db.from('notification_preferences')
+              .select('*')
+              .eq('user_id', uid)
+              .maybeSingle()
+
+          ]);
+
+          if (
+            generation === currentGeneration &&
+            account?.id === uid
+          ) {
+
+            pushStatus = status;
+
+            if (!result.error) {
+              preferences = result.data || null;
+            } else {
+              showError(
+                'Preferințele nu au putut fi actualizate.'
+              );
+            }
+
+          }
+
+        } catch (error) {
+
+          if (generation === currentGeneration) {
+
+            pushStatus = null;
+
+            showError(
+              'Starea finală nu a putut fi verificată.'
+            );
+
+          }
+
+        } finally {
+
+          if (generation === currentGeneration) {
+
+            busy = false;
+            render('settings');
+
+          }
+
+        }
+
+      }
+
+      if (logoutButton) {
+        logoutButton.disabled = Boolean(previousLogoutState);
+      }
+
+    }
+
+  }
   async function saveSetting(key, value) {
     if (!account || !preferences || busy) return;
 
@@ -738,9 +954,30 @@ export function initNotifications(db) {
       await markRead(id);
     }
 
-    else if (action === 'settings') {
+        else if (action === 'settings') {
+
       errorMessage = '';
-      render('settings');
+
+      await refreshPushStatus();
+
+    }
+
+    else if (action === 'push-enable') {
+
+      await changePushStatus(true);
+
+    }
+
+    else if (action === 'push-disable') {
+
+      await changePushStatus(false);
+
+    }
+
+    else if (action === 'push-refresh') {
+
+      await refreshPushStatus();
+
     }
 
     else if (action === 'list') {
