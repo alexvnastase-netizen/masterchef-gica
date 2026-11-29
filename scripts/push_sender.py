@@ -37,7 +37,6 @@ class SafeSession(requests.Session):
         self.trust_env = False
 
     def request(self, method, url, **kwargs):
-
         kwargs["allow_redirects"] = False
         kwargs.setdefault("timeout", TIMEOUT)
 
@@ -139,12 +138,13 @@ def prepare_vapid(config):
         )
 
         if calculated_public != config["vapid_public"].rstrip("="):
-
             raise RuntimeError(
                 "Cheile VAPID nu formeaza o pereche valida."
             )
 
-        private_number = private_key.private_numbers().private_value
+        private_number = (
+            private_key.private_numbers().private_value
+        )
 
         raw_private = private_number.to_bytes(
             32,
@@ -157,7 +157,6 @@ def prepare_vapid(config):
         raise
 
     except Exception:
-
         raise RuntimeError(
             "Cheia privata VAPID nu este valida."
         ) from None
@@ -170,7 +169,6 @@ def prepare_vapid(config):
 def authenticate_bot(config, session):
 
     response = session.post(
-
         config["supabase_url"]
         + "/auth/v1/token?grant_type=password",
 
@@ -185,11 +183,9 @@ def authenticate_bot(config, session):
         },
 
         timeout=TIMEOUT
-
     )
 
     if response.status_code != 200:
-
         raise RuntimeError(
             f"Autentificare bot esuata: HTTP {response.status_code}"
         )
@@ -199,7 +195,6 @@ def authenticate_bot(config, session):
     user_id = data.get("user", {}).get("id")
 
     if user_id != BOT_USER_ID:
-
         raise RuntimeError(
             "Contul autentificat nu este botul autorizat."
         )
@@ -207,7 +202,6 @@ def authenticate_bot(config, session):
     token = data.get("access_token")
 
     if not token:
-
         raise RuntimeError(
             "Tokenul botului lipseste."
         )
@@ -224,7 +218,6 @@ def authenticate_bot(config, session):
 def get_devices(config, session, token):
 
     response = session.post(
-
         config["supabase_url"]
         + "/rest/v1/rpc/bot_push_devices",
 
@@ -237,11 +230,9 @@ def get_devices(config, session, token):
         json={},
 
         timeout=TIMEOUT
-
     )
 
     if response.status_code != 200:
-
         raise RuntimeError(
             f"Citire dispozitive esuata: HTTP {response.status_code}"
         )
@@ -249,32 +240,35 @@ def get_devices(config, session, token):
     devices = response.json()
 
     if not isinstance(devices, list):
-
         raise RuntimeError(
             "Lista dispozitivelor nu este valida."
         )
 
     if len(devices) > MAX_DEVICES:
-
         raise RuntimeError(
             "Limita dispozitivelor a fost depasita."
         )
 
-    print(f"[OK] Dispozitive active: {len(devices)}")
+    print(
+        f"[OK] Dispozitive active: {len(devices)}"
+    )
 
     return devices
 
 
 # ==========================================
-# VALIDARE ABONAMENTE PUSH
+# NOTIFICATION SYNC DATABASE
 # ==========================================
 
 def create_test_notifications(config, session, token):
 
     run_id = required_env("GITHUB_RUN_ID")
 
-    if not run_id.isascii() or not run_id.isdigit():
-
+    if (
+        not run_id.isascii()
+        or not run_id.isdigit()
+        or len(run_id) > 30
+    ):
         raise RuntimeError(
             "Identificator GitHub Run invalid."
         )
@@ -282,7 +276,6 @@ def create_test_notifications(config, session, token):
     event_key = f"push_test_{run_id}"
 
     response = session.post(
-
         config["supabase_url"]
         + "/rest/v1/rpc/bot_create_push_test",
 
@@ -297,19 +290,20 @@ def create_test_notifications(config, session, token):
         },
 
         timeout=TIMEOUT
-
     )
 
     if response.status_code != 200:
-
         raise RuntimeError(
             f"Salvare notificari esuata: HTTP {response.status_code}"
         )
 
     data = response.json()
 
-    if not isinstance(data, list) or len(data) != 1:
-
+    if (
+        not isinstance(data, list)
+        or len(data) != 1
+        or not isinstance(data[0], dict)
+    ):
         raise RuntimeError(
             "Raspuns invalid Notification Sync."
         )
@@ -317,16 +311,20 @@ def create_test_notifications(config, session, token):
     created = data[0].get("created_count")
 
     if type(created) is not int or not 0 <= created <= 2:
-
         raise RuntimeError(
             "Numar invalid de notificari create."
         )
 
-    print(f"[OK] Notificari salvate: {created}")
+    print(
+        f"[OK] Notificari salvate: {created}"
+    )
 
     return created
 
 
+# ==========================================
+# VALIDARE ABONAMENTE PUSH
+# ==========================================
 
 def validate_device(device):
 
@@ -390,7 +388,6 @@ def validate_device(device):
         return True
 
     except Exception:
-
         return False
 
 
@@ -408,31 +405,22 @@ def send_notification(
     platform = device["platform"]
 
     payload = {
-
         "type": "system",
-
         "target_page": "notifications",
-
     }
 
     subscription = {
-
         "endpoint": device["endpoint"],
 
         "keys": {
-
             "p256dh": device["p256dh"],
-
             "auth": device["auth_key"],
-
         },
-
     }
 
     try:
 
         response = webpush(
-
             subscription_info=subscription,
 
             data=json.dumps(
@@ -443,9 +431,7 @@ def send_notification(
             vapid_private_key=vapid_private,
 
             vapid_claims={
-
                 "sub": config["vapid_subject"],
-
             },
 
             content_encoding="aes128gcm",
@@ -455,7 +441,6 @@ def send_notification(
             timeout=TIMEOUT,
 
             requests_session=session,
-
         )
 
         status = response.status_code
@@ -524,15 +509,12 @@ def main():
     args = parser.parse_args()
 
     print("=" * 50)
-    print("MASTERCHEF GICA - WEB PUSH ENGINE")
+    print("MASTERCHEF GICA - NOTIFICATION SYNC ENGINE")
     print("=" * 50)
 
     if args.send:
-
         print("Mode: LIVE TEST")
-
     else:
-
         print("Mode: DRY RUN - fara expediere")
 
     config = load_config()
@@ -555,7 +537,6 @@ def main():
         )
 
         if not devices:
-
             raise RuntimeError(
                 "Nu exista dispozitive active."
             )
@@ -583,28 +564,42 @@ def main():
             )
 
         if invalid:
-
             raise RuntimeError(
                 "Exista abonamente nevalide. Expediere blocata."
             )
 
         if not valid_devices:
-
             raise RuntimeError(
                 "Nu exista abonamente valide."
             )
+
+        # DRY RUN - fara modificari in baza de date
 
         if not args.send:
 
             print("=" * 50)
             print("DRY RUN FINALIZAT")
             print(f"Dispozitive valide: {len(valid_devices)}")
+            print("Notificari salvate: 0")
             print("Notificari trimise: 0")
             print("=" * 50)
 
             return 0
 
-       
+        # Validare configuratie test
+
+        platforms = sorted(
+            device["platform"]
+            for device in valid_devices
+        )
+
+        if platforms != ["android", "ios"]:
+            raise RuntimeError(
+                "Testul necesita un Android si un iPhone."
+            )
+
+        # Salvare notificari in Supabase
+
         created = create_test_notifications(
             config,
             session,
@@ -620,15 +615,15 @@ def main():
             return 0
 
         if created != 2:
-
             raise RuntimeError(
                 "Testul necesita doua conturi eligibile."
             )
 
+        # Expediere Web Push
+
         success = 0
         failed = 0
         expired = 0
-
 
         for device in valid_devices:
 
@@ -648,8 +643,10 @@ def main():
             else:
                 failed += 1
 
+        # Raport final
+
         print("=" * 50)
-                print("REZULTAT NOTIFICATION SYNC")
+        print("REZULTAT NOTIFICATION SYNC")
         print(f"Notificari salvate: {created}")
         print(f"Dispozitive: {len(valid_devices)}")
         print(f"Acceptate: {success}")
@@ -659,6 +656,10 @@ def main():
 
         return 0 if not failed and not expired else 1
 
+
+# ==========================================
+# START
+# ==========================================
 
 if __name__ == "__main__":
 
@@ -674,6 +675,8 @@ if __name__ == "__main__":
 
     except Exception:
 
-        print("[ERROR] Eroare neasteptata Web Push Engine")
+        print(
+            "[ERROR] Eroare neasteptata Web Push Engine"
+        )
 
         sys.exit(1)
