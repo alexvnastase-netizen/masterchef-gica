@@ -1,0 +1,107 @@
+name: Masterchef Gica V6.4 - Autonomous Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Autonomous Agent execution mode"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - live
+
+permissions:
+  contents: read
+
+concurrency:
+  group: masterchef-web-push
+  cancel-in-progress: false
+
+jobs:
+  autonomous-agent:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install \
+            requests==2.32.5 \
+            pywebpush==2.0.3 \
+            cryptography==46.0.3
+
+          python -m pip check
+
+      - name: Validate agent files
+        run: |
+          test -s scripts/autonomous_agent.py
+          test -s scripts/push_sender.py
+
+          python -m py_compile \
+            scripts/autonomous_agent.py \
+            scripts/push_sender.py
+
+          python scripts/autonomous_agent.py --help
+
+      - name: Run Masterchef Gica Autonomous Agent
+
+        env:
+
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+
+          SUPABASE_BOT_EMAIL: ${{ secrets.SUPABASE_BOT_EMAIL }}
+
+          SUPABASE_BOT_PASSWORD: ${{ secrets.SUPABASE_BOT_PASSWORD }}
+
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+
+          AGENT_MODE: ${{ inputs.mode }}
+
+        run: |
+
+          case "$AGENT_MODE" in
+
+            dry-run)
+
+              echo "Starting autonomous agent dry run"
+
+              python scripts/autonomous_agent.py
+
+              ;;
+
+            live)
+
+              echo "Starting autonomous agent live execution"
+
+              python scripts/autonomous_agent.py --live
+
+              ;;
+
+            *)
+
+              echo "Invalid execution mode"
+
+              exit 1
+
+              ;;
+
+          esac
