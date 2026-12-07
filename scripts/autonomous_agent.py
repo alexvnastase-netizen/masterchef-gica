@@ -359,7 +359,11 @@ class AutonomousAgent:
 
                     )
 
-                    if result not in (
+                    if result == "success":
+
+                        result = "sent"
+
+                    elif result not in (
                         "sent",
                         "failed",
                         "expired",
