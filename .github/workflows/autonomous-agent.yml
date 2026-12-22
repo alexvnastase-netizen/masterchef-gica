@@ -1,6 +1,9 @@
 name: Masterchef Gica V6.4 - Autonomous Agent
 
 on:
+  schedule:
+    - cron: '17,47 6-19 * * 0-5'
+
   workflow_dispatch:
     inputs:
       mode:
@@ -54,8 +57,6 @@ jobs:
             scripts/autonomous_agent.py \
             scripts/push_sender.py
 
-          python scripts/autonomous_agent.py --help
-
       - name: Run Masterchef Gica Autonomous Agent
 
         env:
@@ -74,7 +75,7 @@ jobs:
 
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
 
-          AGENT_MODE: ${{ inputs.mode }}
+          AGENT_MODE: ${{ github.event_name == 'schedule' && 'live' || inputs.mode }}
 
         run: |
 
