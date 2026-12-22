@@ -2,8 +2,8 @@ name: Masterchef Gica V6.4 - Autonomous Agent
 
 on:
   schedule:
-       - cron: '11,41 9-20 * * 0-5'
-      timezone: 'Europe/Bucharest'
+    - cron: '11,41 6-19 * * 0-5'
+  
   workflow_dispatch:
     inputs:
       mode:
